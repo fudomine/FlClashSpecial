@@ -1,347 +1,504 @@
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
-mixin CoreInterface {
-  Future<bool> init(InitParams params);
+import 'desktop/model.dart';
+import 'method.dart';
+import 'spill.dart';
 
-  Future<String> preload();
+/// A method answers its result or throws: a [CoreMethodException] for what the
+/// Core reports or a Core out of reach, a [TimeoutException] for no answer.
+abstract class CoreHandlerInterface {
+  Future<CoreLifecycleResult> start();
 
-  Future<bool> shutdown(bool isUser);
+  Future<CoreLifecycleResult> restart();
 
-  Future<bool> get isInit;
+  Future<CoreLifecycleResult> stop();
 
-  Future<bool> forceGc();
+  Future<CoreLifecycleResult> close();
 
-  Future<String> validateConfig(String path);
-
-  Future<Result> getConfig(String path);
-
-  Future<String> asyncTestDelay(String url, String proxyName);
-
-  Future<String> updateConfig(UpdateParams updateParams);
-
-  Future<String> setupConfig(SetupParams setupParams);
-
-  Future<ProxiesData> getProxies();
-
-  Future<String> changeProxy(ChangeProxyParams changeProxyParams);
-
-  Future<bool> startListener();
-
-  Future<bool> stopListener();
-
-  Future<String> getExternalProviders();
-
-  Future<String>? getExternalProvider(String externalProviderName);
-
-  Future<String> updateGeoData(UpdateGeoDataParams params);
-
-  Future<String> sideLoadExternalProvider({
-    required String providerName,
-    required String data,
+  Future<Object?> invokeMethod({
+    required CoreMethod method,
+    Object? arguments,
+    Duration? timeout,
+    CoreResultModel? model,
   });
 
-  Future<String> updateExternalProvider(String providerName);
+  Future<Object?> _call(
+    CoreMethod method, {
+    Object? arguments,
+    Duration? timeout,
+    CoreResultModel? model,
+  }) async {
+    return await handleWatch(
+      onStart: () {
+        commonPrint.log(
+          'Invoke method ${method.wireName} ${DateTime.now()} $arguments',
+        );
+      },
+      function: () => invokeMethod(
+        method: method,
+        arguments: arguments,
+        timeout: timeout,
+        model: model,
+      ),
+      onEnd: (result, elapsedMilliseconds) {
+        commonPrint.log(
+          'Invoke method ${method.wireName} completed in '
+          '${elapsedMilliseconds}ms',
+        );
+      },
+    );
+  }
 
-  FutureOr<String> getTraffic(bool onlyStatisticsProxy);
+  Future<R> _query<R>(
+    CoreMethod method,
+    R Function(Object data) decode, {
+    Object? arguments,
+    Duration? timeout,
+    CoreResultModel? model,
+  }) async {
+    final data = await _call(
+      method,
+      arguments: arguments,
+      timeout: timeout,
+      model: model,
+    );
+    if (data == null) {
+      throw CoreMethodException(
+        code: 'empty_result',
+        message: 'Core answered ${method.wireName} with nothing',
+      );
+    }
+    return decode(data);
+  }
 
-  FutureOr<String> getTotalTraffic(bool onlyStatisticsProxy);
+  Future<R?> _find<R>(
+    CoreMethod method,
+    R Function(Object data) decode, {
+    Object? arguments,
+  }) async {
+    final data = await _call(method, arguments: arguments);
+    return data == null ? null : decode(data);
+  }
 
-  FutureOr<String> getCountryCode(String ip);
+  Future<void> _command(
+    CoreMethod method, {
+    Object? arguments,
+    Duration? timeout,
+  }) async {
+    await _call(method, arguments: arguments, timeout: timeout);
+  }
 
-  FutureOr<String> getMemory();
+  /// For calls whose callers never wait on them, so a Core that is gone or
+  /// restarting cannot surface as an unhandled asynchronous error.
+  Future<void> _commandUnobserved(CoreMethod method) async {
+    try {
+      await _call(method);
+    } catch (error) {
+      commonPrint.log(
+        '${method.wireName} failed: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+    }
+  }
 
-  FutureOr<void> resetTraffic();
+  Future<void> init(InitParams params) {
+    return _command(CoreMethod.coreInit, arguments: params.toJson());
+  }
 
-  FutureOr<void> startLog();
+  Future<bool> get isInit => _query(CoreMethod.coreInitialized, _cast<bool>);
 
-  FutureOr<void> stopLog();
+  Future<void> forceGc() => _command(CoreMethod.coreGc);
 
-  Future<bool> crash();
+  Future<CoreMemoryStats> getMemoryStats() {
+    return _query(CoreMethod.coreMemory, _model(CoreMemoryStats.fromJson));
+  }
 
-  FutureOr<String> getConnections();
+  Future<void> crash() => _command(CoreMethod.coreCrash);
 
-  FutureOr<bool> closeConnection(String id);
+  Future<void> setupConfig(SetupParams params) {
+    return _command(CoreMethod.configSetup, arguments: params.toJson());
+  }
 
-  FutureOr<String> deleteFile(String path);
+  Future<void> updateConfig(UpdateParams params) {
+    return _command(CoreMethod.configUpdate, arguments: params.toJson());
+  }
 
-  FutureOr<bool> closeConnections();
+  Future<String?> validateConfig(String path) {
+    return _find(
+      CoreMethod.configValidate,
+      _cast<String>,
+      arguments: {'path': path},
+    );
+  }
 
-  FutureOr<bool> resetConnections();
+  Future<String> decryptConfig(String path, String ageSecretKey) {
+    return _query(
+      CoreMethod.configDecrypt,
+      _cast<String>,
+      arguments: {'path': path, 'age-secret-key': ageSecretKey},
+    );
+  }
+
+  Future<Map<String, dynamic>> readConfig(String path) {
+    return _query(CoreMethod.configRead, _json, arguments: {'path': path});
+  }
+
+  Future<ProfileBase> getProfileBase(String path) {
+    return _query(
+      CoreMethod.profileBase,
+      _model(ProfileBase.fromJson),
+      arguments: {'path': path},
+    );
+  }
+
+  Future<Map<String, dynamic>> getProfileOutbounds(String path) {
+    return _query(
+      CoreMethod.profileOutbounds,
+      _json,
+      arguments: {'path': path},
+    );
+  }
+
+  Future<String> buildProfile(SetupBase base) {
+    return _query(
+      CoreMethod.profileBuild,
+      _cast<String>,
+      arguments: base.toJson(),
+    );
+  }
+
+  Future<void> clearEffect(int profileId) {
+    return _command(
+      CoreMethod.profileClearEffect,
+      arguments: {'profile-id': profileId},
+    );
+  }
+
+  Future<ProxiesData> getProxies() {
+    return _query(CoreMethod.proxyList, _model(ProxiesData.fromJson));
+  }
+
+  Future<ChangeProxyResult> changeProxy(ChangeProxyParams params) {
+    return _query(
+      CoreMethod.proxySelect,
+      _model(ChangeProxyResult.fromJson),
+      arguments: params.toJson(),
+    );
+  }
+
+  Future<Map<String, dynamic>?> getProxyDefinition(String name) {
+    return _find(CoreMethod.proxyDefinition, _json, arguments: {'name': name});
+  }
+
+  Future<Delay> testDelay(TestDelayParams params) {
+    return _query(
+      CoreMethod.proxyTestDelay,
+      _model(Delay.fromJson),
+      arguments: params.toJson(),
+      timeout: delayTestGuardDuration,
+    );
+  }
+
+  Future<Map<int, String>> validateProxies(List<Map<String, dynamic>> proxies) {
+    return _query(
+      CoreMethod.proxyValidate,
+      _issues,
+      arguments: {'proxies': proxies},
+    );
+  }
+
+  Future<List<Map<String, dynamic>>> convertProxies(String path) {
+    return _query(
+      CoreMethod.proxyConvert,
+      _jsonList,
+      arguments: {'path': path},
+    );
+  }
+
+  Future<List<String>> encodeShareLinks(List<Map<String, dynamic>> proxies) {
+    return _query(
+      CoreMethod.shareLinkEncode,
+      _strings,
+      arguments: {'proxies': proxies},
+    );
+  }
+
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> lines,
+  ) {
+    return _query(
+      CoreMethod.shareLinkDecode,
+      (data) => [for (final line in data as List) _jsonList(line)],
+      arguments: {'lines': lines},
+    );
+  }
+
+  Future<Map<int, String>> validateFilters(List<String> filters) {
+    return _query(
+      CoreMethod.filterValidate,
+      _issues,
+      arguments: {'filters': filters},
+    );
+  }
+
+  Future<List<ExternalProvider>> getExternalProviders() {
+    return _query(CoreMethod.providerList, _models(ExternalProvider.fromJson));
+  }
+
+  Future<ExternalProvider?> getExternalProvider(String name) {
+    return _find(
+      CoreMethod.providerGet,
+      _model(ExternalProvider.fromJson),
+      arguments: {'name': name},
+    );
+  }
+
+  Future<void> updateExternalProvider(String name) {
+    return _command(CoreMethod.providerUpdate, arguments: {'name': name});
+  }
+
+  Future<void> sideLoadExternalProvider({
+    required String providerName,
+    required String data,
+  }) {
+    return _command(
+      CoreMethod.providerSideLoad,
+      arguments: {'name': providerName, 'data': data},
+    );
+  }
+
+  Future<RuleTable> getRules() {
+    return _query(
+      CoreMethod.ruleList,
+      (data) => data as RuleTable,
+      model: RuleTable.fromJson,
+    );
+  }
+
+  Future<String> dumpRuleSet(String path) {
+    return _query(
+      CoreMethod.ruleSetDump,
+      _cast<String>,
+      arguments: {'path': path},
+    );
+  }
+
+  Future<RuleSetInfo> compileRuleSet(String name, {String url = ''}) {
+    return _query(CoreMethod.ruleSetCompile, (data) {
+      final info = _json(data);
+      return (
+        behavior: RuleProviderBehavior.values.byName(
+          info['behavior'] as String,
+        ),
+        format: RuleProviderFormat.values.byName(info['format'] as String),
+      );
+    }, arguments: {'name': name, 'url': url});
+  }
+
+  Future<void> updateGeoData(String type) {
+    return _command(CoreMethod.geoUpdate, arguments: {'type': type});
+  }
+
+  Future<Traffic> getTraffic(bool onlyProxy) {
+    return _query(
+      CoreMethod.trafficCurrent,
+      _model(Traffic.fromJson),
+      arguments: {'only-proxy': onlyProxy},
+    );
+  }
+
+  Future<Traffic> getTotalTraffic(bool onlyProxy) {
+    return _query(
+      CoreMethod.trafficTotal,
+      _model(Traffic.fromJson),
+      arguments: {'only-proxy': onlyProxy},
+    );
+  }
+
+  Future<void> resetTraffic() => _commandUnobserved(CoreMethod.trafficReset);
+
+  /// Runs [present] where the list is decoded, possibly in another isolate.
+  Future<R> getConnectionsWith<R>(R Function(List<TrackerInfo>) present) {
+    return _query(
+      CoreMethod.connectionList,
+      (data) => data as R,
+      model: _presentConnections(present),
+    );
+  }
+
+  Future<int> getConnectionCount() {
+    return _query(CoreMethod.connectionCount, (data) => (data as num).toInt());
+  }
+
+  Future<void> closeConnection(String id) {
+    return _command(CoreMethod.connectionClose, arguments: {'id': id});
+  }
+
+  Future<void> closeConnections() => _command(CoreMethod.connectionCloseAll);
+
+  Future<void> resetConnections() => _command(CoreMethod.connectionReset);
+
+  Future<void> clearDnsCache() => _command(CoreMethod.dnsClearCache);
+
+  Future<void> reportNetworkChange() => _command(CoreMethod.networkChanged);
+
+  Future<void> startLog() => _commandUnobserved(CoreMethod.logStart);
+
+  Future<void> stopLog() => _commandUnobserved(CoreMethod.logStop);
+
+  Future<void> startListener() => _command(CoreMethod.listenerStart);
+
+  Future<void> stopListener() => _command(CoreMethod.listenerStop);
+
+  Future<RouteSnapshot> watchRoute(bool watch) {
+    return _query(
+      CoreMethod.routeWatch,
+      _model(RouteSnapshot.fromJson),
+      arguments: {'watch': watch},
+    );
+  }
+
+  Future<RouteCheck> checkRoutes(CheckRoutesParams params) {
+    return _query(
+      CoreMethod.routeCheck,
+      _model(RouteCheck.fromJson),
+      arguments: params.toJson(),
+      timeout: coreGuardFor(probeTimeoutDuration.inMilliseconds),
+    );
+  }
+
+  Future<OutboundIpResult> outboundIp(OutboundIpParams params) {
+    return _query(
+      CoreMethod.probeOutboundIp,
+      _model(OutboundIpResult.fromJson),
+      arguments: params.toJson(),
+      timeout: coreGuardFor(params.timeout),
+    );
+  }
+
+  Future<List<ServiceCheckItem>> serviceCheck(ServiceCheckParams params) {
+    return _query(
+      CoreMethod.probeServices,
+      _models(ServiceCheckItem.fromJson),
+      arguments: params.toJson(),
+      timeout: coreGuardFor(
+        params.timeout,
+        budgetFactor: serviceSweepBudgetFactor,
+      ),
+    );
+  }
+
+  Future<MitmCertificate?> getMitmCertificate() {
+    return _find(CoreMethod.mitmCertificate, _model(MitmCertificate.fromJson));
+  }
+
+  Future<MitmCertificate> generateMitmCertificate() {
+    return _query(
+      CoreMethod.mitmGenerateCertificate,
+      _model(MitmCertificate.fromJson),
+    );
+  }
+
+  Future<Map<MitmList, Map<int, String>>> validateMitm(MitmRules rules) {
+    return _query(CoreMethod.mitmValidate, (data) {
+      final lists = _json(data);
+      return {
+        for (final list in MitmList.values)
+          if (lists[list.key] case final Object issues) list: _issues(issues),
+      };
+    }, arguments: rules.toJson());
+  }
+
+  Future<String> issueMitmCertificate(String host) {
+    return _query(
+      CoreMethod.mitmIssueCertificate,
+      _cast<String>,
+      arguments: {'host': host},
+    );
+  }
+
+  Future<MitmExchangeList> getMitmExchanges(String connectionId) {
+    return _query(
+      CoreMethod.mitmExchanges,
+      _model(MitmExchangeList.fromJson),
+      arguments: {'id': connectionId},
+    );
+  }
+
+  /// Every connection's requests from [before] down, or with [since] only
+  /// those changed after that page's version.
+  Future<MitmQueryPage> queryMitmExchanges({
+    int? before,
+    int? since,
+    required int limit,
+  }) {
+    return _query(
+      CoreMethod.mitmQuery,
+      _model(MitmQueryPage.fromJson),
+      arguments: {'before': ?before, 'since': ?since, 'limit': limit},
+    );
+  }
+
+  /// Null once the Core no longer keeps the request.
+  Future<MitmExchange?> getMitmExchange(int id) {
+    return _find(
+      CoreMethod.mitmExchange,
+      _model(MitmExchange.fromJson),
+      arguments: {'id': id},
+    );
+  }
+
+  /// Null once the Core no longer keeps the request.
+  Future<MitmBody?> getMitmBody(int id, {required bool response}) {
+    return _find(
+      CoreMethod.mitmBody,
+      _model(MitmBody.fromJson),
+      arguments: {'id': id, 'response': response},
+    );
+  }
+
+  /// The Core holds the run to the script's own timeout, up to an hour.
+  Future<MitmScriptOutput> runMitmScript(String name) {
+    return _query(
+      CoreMethod.mitmRunScript,
+      _model(MitmScriptOutput.fromJson),
+      arguments: {'name': name},
+      timeout: const Duration(hours: 1, minutes: 1),
+    );
+  }
 }
 
-abstract class CoreHandlerInterface with CoreInterface {
-  Completer get completer;
+T _cast<T>(Object data) => data as T;
 
-  FutureOr<bool> destroy();
+Map<String, dynamic> _json(Object? data) =>
+    Map<String, dynamic>.from(data as Map);
 
-  Future<T?> _invoke<T>({
-    required ActionMethod method,
-    dynamic data,
-    Duration? timeout,
-  }) async {
-    try {
-      await completer.future.timeout(const Duration(seconds: 10));
-    } catch (e) {
-      commonPrint.log(
-        'Invoke pre ${method.name} timeout $e',
-        logLevel: LogLevel.error,
-      );
-      return null;
-    }
-    return await utils.handleWatch(
-      onStart: () {
-        commonPrint.log('Invoke ${method.name} ${DateTime.now()} $data');
-      },
-      function: () async {
-        return invoke<T>(method: method, data: data, timeout: timeout);
-      },
-      onEnd: (data, elapsedMilliseconds) {
-        commonPrint.log('Invoke ${method.name} ${elapsedMilliseconds}ms');
-      },
-    );
-  }
+List<Map<String, dynamic>> _jsonList(Object? data) => [
+  for (final item in data as List) _json(item),
+];
 
-  Future<T?> invoke<T>({
-    required ActionMethod method,
-    dynamic data,
-    Duration? timeout,
-  });
+List<String> _strings(Object data) => [
+  for (final item in data as List) item as String,
+];
 
-  Future<T> parasResult<T>(ActionResult result) async {
-    return switch (result.method) {
-      ActionMethod.getConfig => result.toResult as T,
-      _ => result.data as T,
-    };
-  }
+T Function(Object) _model<T>(T Function(Map<String, dynamic>) fromJson) =>
+    (data) => fromJson(_json(data));
 
-  @override
-  Future<bool> init(InitParams params) async {
-    return await _invoke<bool>(
-          method: ActionMethod.initClash,
-          data: json.encode(params),
-        ) ??
-        false;
-  }
+List<T> Function(Object) _models<T>(
+  T Function(Map<String, dynamic>) fromJson,
+) =>
+    (data) => [for (final item in data as List) fromJson(_json(item))];
 
-  @override
-  Future<bool> shutdown(bool isUser);
+Map<int, String> _issues(Object data) => {
+  for (final item in data as List)
+    if (item case {'index': final num index, 'message': final String message})
+      index.toInt(): message,
+};
 
-  @override
-  Future<bool> get isInit async {
-    return await _invoke<bool>(method: ActionMethod.getIsInit) ?? false;
-  }
-
-  @override
-  Future<bool> forceGc() async {
-    return await _invoke<bool>(method: ActionMethod.forceGc) ?? false;
-  }
-
-  @override
-  Future<String> validateConfig(String path) async {
-    return await _invoke<String>(
-          method: ActionMethod.validateConfig,
-          data: path,
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> updateConfig(UpdateParams updateParams) async {
-    return await _invoke<String>(
-          method: ActionMethod.updateConfig,
-          data: json.encode(updateParams),
-        ) ??
-        '';
-  }
-
-  @override
-  Future<Result> getConfig(String path) async {
-    final res = await _invoke(method: ActionMethod.getConfig, data: path);
-    return res ?? Result.success({});
-  }
-
-  @override
-  Future<String> setupConfig(SetupParams setupParams) async {
-    return await _invoke<String>(
-          method: ActionMethod.setupConfig,
-          data: json.encode(setupParams),
-        ) ??
-        '';
-  }
-
-  @override
-  Future<bool> crash() async {
-    return await _invoke<bool>(method: ActionMethod.crash) ?? false;
-  }
-
-  @override
-  Future<ProxiesData> getProxies() async {
-    final data = await _invoke<Map<String, dynamic>>(
-      method: ActionMethod.getProxies,
-    );
-    return data != null
-        ? ProxiesData.fromJson(data)
-        : const ProxiesData(proxies: {}, all: []);
-  }
-
-  @override
-  Future<String> changeProxy(ChangeProxyParams changeProxyParams) async {
-    return await _invoke<String>(
-          method: ActionMethod.changeProxy,
-          data: json.encode(changeProxyParams),
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> getExternalProviders() async {
-    return await _invoke<String>(method: ActionMethod.getExternalProviders) ??
-        '';
-  }
-
-  @override
-  Future<String> getExternalProvider(String externalProviderName) async {
-    return await _invoke<String>(
-          method: ActionMethod.getExternalProvider,
-          data: externalProviderName,
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> updateGeoData(UpdateGeoDataParams params) async {
-    return await _invoke<String>(
-          method: ActionMethod.updateGeoData,
-          data: json.encode(params),
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> sideLoadExternalProvider({
-    required String providerName,
-    required String data,
-  }) async {
-    return await _invoke<String>(
-          method: ActionMethod.sideLoadExternalProvider,
-          data: json.encode({'providerName': providerName, 'data': data}),
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> updateExternalProvider(String providerName) async {
-    return await _invoke<String>(
-          method: ActionMethod.updateExternalProvider,
-          data: providerName,
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> getConnections() async {
-    return await _invoke<String>(method: ActionMethod.getConnections) ?? '';
-  }
-
-  @override
-  Future<bool> closeConnections() async {
-    return await _invoke<bool>(method: ActionMethod.closeConnections) ?? false;
-  }
-
-  @override
-  Future<bool> resetConnections() async {
-    return await _invoke<bool>(method: ActionMethod.resetConnections) ?? false;
-  }
-
-  @override
-  Future<bool> closeConnection(String id) async {
-    return await _invoke<bool>(
-          method: ActionMethod.closeConnection,
-          data: id,
-        ) ??
-        false;
-  }
-
-  @override
-  Future<String> getTotalTraffic(bool onlyStatisticsProxy) async {
-    return await _invoke<String>(
-          method: ActionMethod.getTotalTraffic,
-          data: onlyStatisticsProxy,
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> getTraffic(bool onlyStatisticsProxy) async {
-    return await _invoke<String>(
-          method: ActionMethod.getTraffic,
-          data: onlyStatisticsProxy,
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> deleteFile(String path) async {
-    return await _invoke<String>(method: ActionMethod.deleteFile, data: path) ??
-        '';
-  }
-
-  @override
-  FutureOr<void> resetTraffic() {
-    _invoke(method: ActionMethod.resetTraffic);
-  }
-
-  @override
-  FutureOr<void> startLog() {
-    _invoke(method: ActionMethod.startLog);
-  }
-
-  @override
-  FutureOr<void> stopLog() {
-    _invoke<bool>(method: ActionMethod.stopLog);
-  }
-
-  @override
-  Future<bool> startListener() async {
-    return await _invoke<bool>(method: ActionMethod.startListener) ?? false;
-  }
-
-  @override
-  Future<bool> stopListener() async {
-    return await _invoke<bool>(method: ActionMethod.stopListener) ?? false;
-  }
-
-  @override
-  Future<String> asyncTestDelay(String url, String proxyName) async {
-    final delayParams = {
-      'proxy-name': proxyName,
-      'timeout': httpTimeoutDuration.inMilliseconds,
-      'test-url': url,
-    };
-    return await _invoke<String>(
-          method: ActionMethod.asyncTestDelay,
-          data: json.encode(delayParams),
-          timeout: const Duration(seconds: 6),
-        ) ??
-        json.encode(Delay(name: proxyName, value: -1, url: url));
-  }
-
-  @override
-  Future<String> getCountryCode(String ip) async {
-    return await _invoke<String>(
-          method: ActionMethod.getCountryCode,
-          data: ip,
-        ) ??
-        '';
-  }
-
-  @override
-  Future<String> getMemory() async {
-    return await _invoke<String>(method: ActionMethod.getMemory) ?? '';
-  }
+CoreResultModel _presentConnections<R>(R Function(List<TrackerInfo>) present) {
+  return (result) => present(trackerInfosOf(result));
 }
