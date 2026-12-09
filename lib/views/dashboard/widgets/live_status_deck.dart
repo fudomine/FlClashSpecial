@@ -741,7 +741,7 @@ class _StatusCard extends ConsumerWidget {
   void _install(BuildContext context, WidgetRef ref) {
     final action = ref.read(commonActionProvider.notifier);
     Navigator.of(context).pop();
-    unawaited(action.installUpdate());
+  //  unawaited(action.installUpdate());
   }
 
   /// Asks module by module, each as it stands when its turn comes, until the
@@ -775,9 +775,9 @@ class _StatusCard extends ConsumerWidget {
     final effects = status.preview == null
         ? (
             restartCore: () => unawaited(_restartCore(core)),
-            stopDownload: action.cancelUpdateDownload,
+            stopDownload: _inert,
             install: () => _install(context, ref),
-            discard: () => unawaited(action.discardUpdate()),
+            discard: _inert,
             reviewModules: () => unawaited(_reviewModules(context, ref)),
           )
         : (

@@ -24,7 +24,7 @@ class AboutView extends ConsumerWidget {
     Contributor(avatar: 'assets/images/avatar/june2.jpg', name: 'June2'),
     Contributor(avatar: 'assets/images/avatar/arue.jpg', name: 'Arue'),
   ];
-
+/*
   Future<void> _checkUpdate(BuildContext context, WidgetRef ref) async {
     if (ref.read(loadingProvider(LoadingTag.checkUpdate))) return;
     final commonAction = ref.read(commonActionProvider.notifier);
@@ -39,7 +39,7 @@ class AboutView extends ConsumerWidget {
       commonAction.checkUpdateResultHandle(data: result.release, isUser: true),
     );
   }
-
+*/
   Widget _buildLinkItem({
     required Glyph glyph,
     required String title,
@@ -56,14 +56,11 @@ class AboutView extends ConsumerWidget {
       },
     );
   }
-*/
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
-    final isLoading = ref.watch(loadingProvider(LoadingTag.checkUpdate));
-    final badgeRowHeight = _GlyphBadge.rowHeightOf(context);
     return Scaffold(
-      isLoading: isLoading,
       title: appLocalizations.about,
       body: ListView(
         padding: context.listInsets.page().copyWith(
@@ -71,99 +68,7 @@ class AboutView extends ConsumerWidget {
           bottom: 32 + context.bottomInset,
         ),
         children: [
-          _AboutHero(
-            isCheckingUpdate: isLoading,
-            onCheckUpdate: () {
-              _checkUpdate(context, ref);
-            },
-            onEnterDeveloperMode: () {
-              ref
-                  .read(appSettingProvider.notifier)
-                  .update((state) => state.copyWith(developerMode: true));
-              dialogs.showBanner(
-                appLocalizations.developerModeEnableTip,
-                level: BannerLevel.success,
-              );
-            },
-          ),
-          const SizedBox(height: 8),
-          generateSection(
-            title: appLocalizations.update,
-            items: [
-              ConfigToggleItem(
-                leading: const _GlyphBadge(glyph: AppGlyphs.autoCheckUpdate),
-                minHeight: badgeRowHeight,
-                title: (l) => l.autoCheckUpdate,
-                selector: appSettingProvider.select(
-                  (state) => state.autoCheckUpdate,
-                ),
-                onChanged: (ref, value) => ref
-                    .read(appSettingProvider.notifier)
-                    .update((state) => state.copyWith(autoCheckUpdate: value)),
-              ),
-              ConfigOptionsItem<UpdateChannel>(
-                leading: const _GlyphBadge(glyph: AppGlyphs.updateChannel),
-                minHeight: badgeRowHeight,
-                title: (l) => l.updateChannel,
-                options: UpdateChannel.values,
-                textBuilder: (channel) => channel.label,
-                selector: appSettingProvider.select(
-                  (state) => state.updateChannel,
-                ),
-                onChanged: (ref, value) => ref
-                    .read(appSettingProvider.notifier)
-                    .update((state) => state.copyWith(updateChannel: value)),
-              ),
-            ],
-          ),
-          generateSection(
-            title: appLocalizations.more,
-            items: [
-              _buildLinkItem(
-                glyph: AppGlyphs.code,
-                title: appLocalizations.project,
-                url: 'https://github.com/$repository',
-                label: 'github.com/$repository',
-              ),
-              _buildLinkItem(
-                glyph: AppGlyphs.cpu,
-                title: appLocalizations.core,
-                url: 'https://github.com/chen08209/Clash.Meta/tree/FlClash',
-                label: 'github.com/chen08209/Clash.Meta',
-              ),
-              _buildLinkItem(
-                glyph: AppGlyphs.send,
-                title: 'Telegram',
-                url: 'https://t.me/FlClash',
-                label: 't.me/FlClash',
-              ),
-            ],
-          ),
-          generateSection(
-            title: appLocalizations.otherContributors,
-            items: [
-              for (final contributor in _contributors)
-                ListItem(
-                  leading: Container(
-                    width: 40,
-                    height: 40,
-                    foregroundDecoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      image: DecorationImage(
-                        image: AssetImage(contributor.avatar),
-                        fit: BoxFit.cover,
-                      ),
-                    ),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: context.colorScheme.primaryContainer,
-                    ),
-                  ),
-                  title: Text(contributor.name),
-                  subtitle: Text(appLocalizations.appIconDesign),
-                ),
-            ],
-          ),
+          _AboutHero(),
         ],
       ),
     );
@@ -172,13 +77,13 @@ class AboutView extends ConsumerWidget {
 
 class _AboutHero extends StatelessWidget {
   final bool isCheckingUpdate;
-  final VoidCallback onCheckUpdate;
-  final VoidCallback onEnterDeveloperMode;
+  final VoidCallback? onCheckUpdate;
+  final VoidCallback? onEnterDeveloperMode;
 
   const _AboutHero({
-    required this.isCheckingUpdate,
-    required this.onCheckUpdate,
-    required this.onEnterDeveloperMode,
+    this.isCheckingUpdate = false,
+    this.onCheckUpdate,
+    this.onEnterDeveloperMode,
   });
 
   static const _logoSize = 96.0;
@@ -188,27 +93,33 @@ class _AboutHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
     final appLocalizations = context.appLocalizations;
+
+    final logoWidget = DecoratedBox(
+      decoration: ShapeDecoration(
+        color: context.raisedSurfaceLevel.colorOf(colorScheme),
+        shape: AppShape.all(AppCorner.fit(_logoSize)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(_logoInset),
+        child: Image.asset(
+          'assets/images/icon.png',
+          width: _logoSize - _logoInset * 2,
+          height: _logoSize - _logoInset * 2,
+        ),
+      ),
+    );
+
     return Padding(
       padding: context.listInsets.page(top: infoSectionSpacing),
       child: Column(
         children: [
-          _DeveloperModeDetector(
-            onEnterDeveloperMode: onEnterDeveloperMode,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                color: context.raisedSurfaceLevel.colorOf(colorScheme),
-                shape: AppShape.all(AppCorner.fit(_logoSize)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(_logoInset),
-                child: Image.asset(
-                  'assets/images/icon.png',
-                  width: _logoSize - _logoInset * 2,
-                  height: _logoSize - _logoInset * 2,
-                ),
-              ),
-            ),
-          ),
+          if (onEnterDeveloperMode != null)
+            _DeveloperModeDetector(
+              onEnterDeveloperMode: onEnterDeveloperMode!,
+              child: logoWidget,
+            )
+          else
+            logoWidget,
           const SizedBox(height: 20),
           Text(
             appName,
@@ -242,13 +153,6 @@ class _AboutHero extends StatelessWidget {
                   .of(context)
                   .copyWith(color: colorScheme.onSurfaceVariant, height: 1.5),
             ),
-          ),
-          const SizedBox(height: 20),
-          TonalButton(
-            size: TonalButtonSize.bar,
-            glyph: AppGlyphs.sync,
-            label: appLocalizations.checkUpdate,
-            onPressed: isCheckingUpdate ? null : onCheckUpdate,
           ),
         ],
       ),

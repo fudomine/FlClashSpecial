@@ -410,8 +410,6 @@ final class ProfileGroupsCountProvider
   }
 }
 
-String _$profileAddedRulesHash() => r'8cfcd70305b59dc083c0636a0a121411bdd48864';
-
 String _$profileGroupsCountHash() =>
     r'c82d409c32b5467619c51bba28b2066b6ea09c59';
 
@@ -477,9 +475,6 @@ final class ProfileRulesProvider
     return argument.hashCode;
   }
 }
-
-String _$profileCustomRulesHash() =>
-    r'ff60ec05732c7eeaea636af2ca35022477cf9e8a';
 
 String _$profileRulesHash() => r'f13b77c76b86f66a99953b2854024acf33454f7b';
 

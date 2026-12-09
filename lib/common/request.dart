@@ -110,24 +110,24 @@ class Request {
   }
 
   /// Null when this build is current; throws when GitHub cannot be asked.
-  Future<Map<String, dynamic>?> checkForUpdate(UpdateChannel channel) async {
+/*  Future<Map<String, dynamic>?> checkForUpdate(UpdateChannel channel) async {
     final release = await newestRelease(channel);
     final remote = ReleaseVersion.tryParse(release['tag_name'] as String);
     final installed = installedReleaseVersion(globalState.packageInfo.version);
     return remote != null && remote > installed ? release : null;
-  }
-
+  }*/
+/*
   Future<Map<String, dynamic>> newestRelease(UpdateChannel channel) {
     return switch (channel) {
       UpdateChannel.stable => latestRelease(),
       UpdateChannel.pre => newestOfAllReleases(),
     };
   }
-
+*/
   /// `releases/latest` never names a prerelease, so this reads the list. The
   /// feed answers without the hourly API quota but carries no release body,
   /// and holds only GitHub's ten newest entries, so each can be probed.
-  Future<Map<String, dynamic>> newestOfAllReleases() async {
+  /*Future<Map<String, dynamic>> newestOfAllReleases() async {
     try {
       for (var page = 1; page <= _releasePages; page++) {
         final response = await dio.get<List<dynamic>>(
@@ -167,7 +167,7 @@ class Request {
       if (await _hasChecksums(tag)) return {'tag_name': tag};
     }
     throw FormatException('No ${appReleaseLine.name} release in the feed');
-  }
+  }*/
 
   Iterable<String> _candidates(Iterable<String> tags) =>
       releaseTagsNewestFirst(tags, appReleaseLine).where(namesReleaseFiles);
@@ -178,8 +178,9 @@ class Request {
   }
 
   /// The feed lists bare tags too, such as one whose release is still building.
-  Future<bool> _hasChecksums(String tag) async {
+  /// 
   /*
+  Future<bool> _hasChecksums(String tag) async {
     try {
       final response = await dio.get(
         'https://api.github.com/repos/fudomine/FlClashSpecial/releases/latest',
@@ -205,8 +206,8 @@ class Request {
     if (tagIndex == 0 || tagIndex >= segments.length) {
       throw FormatException('No release tag in the redirect', location);
     }
-    return {'tag_name': segments[tagIndex]};*/
-  }
+    return {'tag_name': segments[tagIndex]};
+  }*/
 
   Future<String> downloadVerifiedRelease({
     required String tag,

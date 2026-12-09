@@ -64,14 +64,11 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return generateSection(
       title: context.appLocalizations.settings,
       items: [
-        const _ConfigItem(),
-        const _AdvancedConfigItem(), 
-        const _SettingItem(),
         const _LocaleItem(),
         const _ThemeItem(),
-        if (system.isDesktop) const _HotkeyItem(),
+        //if (system.isDesktop) const _HotkeyItem(),
         if (system.isAndroid) const _AccessItem(),
-        const _BackupItem(),
+        //const _BackupItem(),
         const _AdvancedConfigItem(),
         const _GeneralItem(),
       ],
@@ -162,33 +159,6 @@ class _ThemeItem extends StatelessWidget {
   }
 }
 
-/*
-class _BackupItem extends StatelessWidget {
-  const _BackupItem();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListItem.open(
-      leading: const GlyphIcon(AppGlyphs.cloudSync),
-      title: Text(context.appLocalizations.backupAndRestore),
-      widget: const BackupAndRestore(),
-    );
-  }
-}
-
-class _HotkeyItem extends StatelessWidget {
-  const _HotkeyItem();
-
-  @override
-  Widget build(BuildContext context) {
-    return ListItem.open(
-      leading: const GlyphIcon(AppGlyphs.keyboard),
-      title: Text(context.appLocalizations.hotkeyManagement),
-      widget: const HotKeyView(),
-    );
-  }
-}
-
 class _AccessItem extends StatelessWidget {
   const _AccessItem();
 
@@ -227,7 +197,7 @@ class _AdvancedConfigItem extends StatelessWidget {
     );
   }
 }
-
+/*
 class _DisclaimerItem extends StatelessWidget {
   const _DisclaimerItem();
 
