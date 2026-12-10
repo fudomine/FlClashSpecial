@@ -451,7 +451,31 @@ class SetupAction extends _$SetupAction {
       ref
           .read(proxiesActionProvider.notifier)
           .updateCurrentGroupName(GroupName.GLOBAL.name);
+      final globalGroup = ref
+          .read(groupsProvider)
+          .getGroup(GroupName.GLOBAL.name);
+      for (final proxy in globalGroup?.all ?? const <Proxy>[]) {
+        if (proxy.name == 'DIRECT' || proxy.name == 'REJECT') {
+          continue;
+        }
+        ref
+            .read(profilesActionProvider.notifier)
+            .updateCurrentSelectedMap(GroupName.GLOBAL.name, proxy.name);
+        unawaited(_applyGlobalProxySelection(proxy.name));
+        break;
+      }
     }
+  }
+
+  Future<void> _applyGlobalProxySelection(String proxyName) async {
+    if (!await applyProfile(silence: true, force: true) ||
+        ref.read(patchClashConfigProvider).mode != Mode.global) {
+      return;
+    }
+    await ref.read(proxiesActionProvider.notifier).changeProxy(
+      groupName: GroupName.GLOBAL.name,
+      proxyName: proxyName,
+    );
   }
 
   /// For leaving an editor: a profile whose inputs match the config the Core
