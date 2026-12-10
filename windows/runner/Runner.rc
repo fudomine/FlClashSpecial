@@ -89,7 +89,7 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.flclashtest" "\0"
+            VALUE "CompanyName", "com.flclash" "\0"
             VALUE "FileDescription", "FlClash" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "speclash" "\0"
