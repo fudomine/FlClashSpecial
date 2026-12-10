@@ -4,14 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       build-tag:
-        description: 'Optional build tag or version (for manual builds)'
+        description: 'Release tag or version for this manual build'
         required: false
         default: 'manual-latest'
-  release:
-    types: [published]
-
 env:
-  IS_STABLE: ${{ !contains(github.ref, '-') }}
+  IS_STABLE: false
   # See CI Caches in .agents/commands.md.
   BRANCH_CACHE: ${{ !startsWith(github.ref, 'refs/tags/') }}
   FLUTTER_VERSION: '3.50.1'
@@ -337,8 +334,7 @@ jobs:
 
   version:
     name: Version
-    # Releases publish where the release links point: the public repository.
-    if: &release github.repository == 'chen08209/FlClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: &release github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.tag.outputs.version }}
@@ -353,20 +349,16 @@ jobs:
       - name: Resolve the version from the tag
         id: tag
         env:
-          TAG: ${{ github.ref_name }}
+          REQUESTED_TAG: ${{ inputs.build-tag }}
         run: |
-          if [[ ! "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+)(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
-            echo "::error::$TAG is neither vX.Y.Z nor vX.Y.Z-pre.N[+M]"
-            exit 1
+          version="$(sed -n 's/^version: *//p' pubspec.yaml)"
+          test -n "$version" || { echo 'Could not read version from pubspec.yaml' >&2; exit 1; }
+          requested="${REQUESTED_TAG#v}"
+          if [[ "$requested" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
+            version="$requested"
           fi
-          name="${BASH_REMATCH[1]}"
-          committed="$(sed -n 's/^version: .*+\([0-9]*\)$/\1/p' pubspec.yaml)"
-          build="$(date -u +%Y%m%d%H)"
-          if ((build <= ${committed:-0})); then
-            build=$((committed + 1))
-          fi
-          echo "version=$name+$build" >> "$GITHUB_OUTPUT"
-          echo "$TAG builds $name+$build"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Manual build uses $version"
 
   build:
     if: *release
@@ -375,6 +367,9 @@ jobs:
     strategy:
       matrix:
         include:
+          - platform: android
+            os: ubuntu-22.04
+            arch: universal
           - platform: windows
             os: Windows-2022
             arch: amd64
@@ -418,7 +413,12 @@ jobs:
           mv pubspec.yaml.tmp pubspec.yaml
 
       - name: Setup Android Signing
-        if: startsWith(matrix.platform,'android')
+        if: >-
+          startsWith(matrix.platform, 'android') &&
+          secrets.KEYSTORE != '' &&
+          secrets.KEY_ALIAS != '' &&
+          secrets.STORE_PASSWORD != '' &&
+          secrets.KEY_PASSWORD != ''
         run: |
           echo "${{ secrets.KEYSTORE }}" | base64 --decode > android/app/keystore.jks
           {
@@ -506,13 +506,12 @@ jobs:
   upload:
     permissions:
       contents: write
-    needs: [ version, build, dart, plugins, go, android, rust, windows-helper-test ]
+    needs: [version, build, dart, plugins, go, android, rust, windows-helper-test]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 0
           submodules: true
 
       - name: Download
@@ -538,14 +537,14 @@ jobs:
       - name: Merge the build manifests
         run: dart run tool/package.dart merge artifacts/* --out dist
 
-      - name: Check every file the release is looked up by
+      - name: Check every packaged file
         run: dart run tool/package.dart check dist
 
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.build-tag }}
           files: ./dist/*
           body_path: './release.md'
-          prerelease: ${{ env.IS_STABLE != 'true' }}
-          make_latest: ${{ env.IS_STABLE == 'true' }}
-
+          prerelease: ${{ inputs.build-tag == 'manual-latest' || contains(inputs.build-tag, '-') }}
+          make_latest: ${{ inputs.build-tag != 'manual-latest' && !contains(inputs.build-tag, '-') }}

@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'config.dart';
-import 'core.dart';
 import 'route_state.dart';
 import 'routed_probe.dart';
 
@@ -29,24 +28,7 @@ class ServiceStatus extends _$ServiceStatus
   Future<Map<ServiceTarget, ProbeAnswer<ServiceCheck>>> probe(
     ServiceTarget target,
     RouteState route,
-  ) async {
-    final checks = await checkServices(
-      ref.read(coreHandlerProvider),
-      proxyName: route.proxied ? '' : directOutbound,
-      targets: [target],
-    );
-    final check = checks[target];
-    return {
-      if (check != null)
-        target: ProbeAnswer(
-          value: check,
-          coreEpoch: check.coreEpoch,
-          routeVersion: check.routeVersion,
-          hits: check.hits,
-          timedOut: check.status == ServiceProbeStatus.timeout,
-        ),
-    };
-  }
+  ) async => const {};
 }
 
 /// How many of [enabledServiceTargets] the dashboard card has room for, which

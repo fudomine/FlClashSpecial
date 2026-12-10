@@ -3,7 +3,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/ui/icons/icons.dart';
-import 'package:fl_clash/views/proxies/list.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,7 +26,6 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   // The same instance on every build, so the bar changing with the current
   // group or its delay test leaves the page alone.
   late final _tabView = ProxiesTabView(key: _proxiesTabKey);
-  bool _isTab = false;
 
   void _updateStyle(
     ProxiesStyleProps Function(ProxiesStyleProps state) update,
@@ -41,16 +39,6 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   ) {
     final appLocalizations = context.appLocalizations;
     return [
-      _optionsMenuItem(
-        glyph: AppGlyphs.appsList,
-        label: appLocalizations.style,
-        section: const PopupMenuSection(),
-        options: ProxiesType.values,
-        value: style.type,
-        textOf: (type) => type.label,
-        onSelected: (type) =>
-            _updateStyle((state) => state.copyWith(type: type)),
-      ),
       _optionsMenuItem(
         glyph: AppGlyphs.sort,
         label: appLocalizations.sort,
@@ -86,20 +74,6 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
         onSelected: (type) =>
             _updateStyle((state) => state.copyWith(cardType: type)),
       ),
-      if (style.type == ProxiesType.list)
-        _optionsMenuItem(
-          glyph: AppGlyphs.iconTile,
-          label: appLocalizations.iconStyle,
-          options: ProxiesIconStyle.values,
-          value: style.iconStyle,
-          textOf: (iconStyle) => switch (iconStyle) {
-            ProxiesIconStyle.filled => appLocalizations.iconStyleFilled,
-            ProxiesIconStyle.plain => appLocalizations.iconStylePlain,
-            ProxiesIconStyle.hidden => appLocalizations.iconStyleHidden,
-          },
-          onSelected: (iconStyle) =>
-              _updateStyle((state) => state.copyWith(iconStyle: iconStyle)),
-        ),
       PopupMenuItem(
         glyph: AppGlyphs.eyeOff,
         label: appLocalizations.hideTimeoutProxies,
@@ -113,10 +87,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     ];
   }
 
-  IconButtonData? _buildPrimaryAction() {
-    if (!_isTab) {
-      return null;
-    }
+  IconButtonData _buildPrimaryAction() {
     final isDelayTesting = ref.watch(currentGroupDelayTestingProvider);
     return IconButtonData(
       glyph: AppGlyphs.bolt,
@@ -133,24 +104,6 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    ref.listenManual(
-      proxiesStyleSettingProvider.select(
-        (state) => state.type == ProxiesType.tab,
-      ),
-      (prev, next) {
-        if (prev != next) {
-          setState(() {
-            _isTab = next;
-          });
-        }
-      },
-      fireImmediately: true,
-    );
-  }
-
-  @override
   Widget build(BuildContext context) {
     final style = ref.watch(proxiesStyleSettingProvider);
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
@@ -160,9 +113,9 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       isLoading: isLoading,
       resizeToAvoidBottomInset: false,
       primaryAction: primaryAction,
-      searchActions: [?primaryAction],
+      searchActions: [primaryAction],
       iconActions: [
-        if (_isTab && !picker)
+        if (!picker)
           IconButtonData(
             glyph: AppGlyphs.locate,
             onPressed: () {
@@ -174,10 +127,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       menuItems: picker ? const [] : _buildMenuItems(context, style),
       title: context.appLocalizations.proxies,
       searchState: AppBarSearchState(onSearch: _onSearch),
-      body: switch (style.type) {
-        ProxiesType.tab => _tabView,
-        ProxiesType.list => const ProxiesListView(),
-      },
+      body: _tabView,
     );
   }
 }

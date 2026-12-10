@@ -357,13 +357,6 @@ class _ConnectionsTableCardState extends ConsumerState<ConnectionsTableCard>
                           builder: (_, count) => _TabCount(count),
                         ),
                       ),
-                      segment(
-                        DashboardFeed.dns,
-                        ThrottledCount(
-                          provider: dnsQueryCountProvider,
-                          builder: (_, count) => _TabCount(count),
-                        ),
-                      ),
                     ],
                   ),
                 ),

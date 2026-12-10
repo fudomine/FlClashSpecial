@@ -4,7 +4,16 @@ import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/views/dashboard/widgets/widgets.dart';
 import 'package:flutter/widgets.dart';
 
+const Set<DashboardWidget> hiddenDashboardWidgets = {
+  DashboardWidget.serviceStatus,
+  DashboardWidget.proxyGroups,
+  DashboardWidget.connectionStats,
+  DashboardWidget.intranetIp,
+  DashboardWidget.memoryInfo,
+};
+
 extension DashboardWidgetView on DashboardWidget {
+  bool get isHidden => hiddenDashboardWidgets.contains(this);
   Widget get card => switch (this) {
     DashboardWidget.currentOutbound => const CurrentOutboundCard(),
     DashboardWidget.networkSpeed => const NetworkSpeedCard(),
@@ -62,4 +71,12 @@ extension DashboardWidgetView on DashboardWidget {
 
   /// It holds the start button, which has nowhere else to go.
   bool get removable => this != DashboardWidget.currentOutbound;
+
+  bool get hidden => const {
+    DashboardWidget.intranetIp,
+    DashboardWidget.memoryInfo,
+    DashboardWidget.connectionStats,
+    DashboardWidget.proxyGroups,
+    DashboardWidget.serviceStatus,
+  }.contains(this);
 }

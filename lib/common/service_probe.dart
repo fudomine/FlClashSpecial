@@ -155,19 +155,7 @@ Future<Map<ServiceTarget, ServiceCheck>> checkServices(
   String proxyName = '',
   List<ServiceTarget> targets = const [],
   Duration timeout = probeTimeoutDuration,
-}) async {
-  final items = await core.serviceCheck(
-    ServiceCheckParams(
-      proxyName: proxyName,
-      names: targets.map((target) => target.id).toList(),
-      timeout: timeout.inMilliseconds,
-    ),
-  );
-  return {
-    for (final item in items)
-      ?ServiceTarget.byId(item.name): ServiceCheck.of(item),
-  };
-}
+}) async => const {};
 
 IpInfo Function(String) _json(IpInfo Function(Map<String, dynamic>) parse) {
   return (body) => parse(jsonDecode(body) as Map<String, dynamic>);

@@ -111,46 +111,6 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
     dialogs.showFailures(failures);
   }
 
-  Future<void> _updateInterval() async {
-    final appLocalizations = context.appLocalizations;
-    final updateInterval = ref.read(patchClashConfigProvider).geoUpdateInterval;
-    final value = await dialogs.showCommonDialog<String>(
-      child: InputDialog(
-        title: appLocalizations.resourceUpdateInterval,
-        value: updateInterval.toString(),
-        suffixText: appLocalizations.hours,
-        keyboardType: TextInputType.number,
-        inputFormatters: TextInputLimits.digitsOnly(
-          TextInputLimits.geoUpdateInterval,
-        ),
-        validator: (value) {
-          if (value == null || value.isEmpty) {
-            return appLocalizations.emptyTip(
-              appLocalizations.resourceUpdateInterval,
-            );
-          }
-          final interval = int.tryParse(value);
-          if (interval == null) {
-            return appLocalizations.numberTip(
-              appLocalizations.resourceUpdateInterval,
-            );
-          }
-          if (interval <= 0) {
-            return appLocalizations.resourceUpdateIntervalTip;
-          }
-          return null;
-        },
-      ),
-    );
-    final interval = int.tryParse(value ?? '');
-    if (interval == null || interval <= 0 || !mounted) {
-      return;
-    }
-    ref
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(geoUpdateInterval: interval));
-  }
-
   void _updateAutoUpdate(bool value) {
     ref
         .read(patchClashConfigProvider.notifier)
@@ -162,9 +122,6 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
     final appLocalizations = context.appLocalizations;
     final autoUpdate = ref.watch(
       patchClashConfigProvider.select((state) => state.geoAutoUpdate),
-    );
-    final updateInterval = ref.watch(
-      patchClashConfigProvider.select((state) => state.geoUpdateInterval),
     );
     final resources = _resources;
     final (:iconSets, :ruleProviders, :scripts, :modules) =
@@ -209,16 +166,6 @@ class _ResourcesViewState extends ConsumerState<ResourcesView> {
                           value: autoUpdate,
                           onChanged: _updateAutoUpdate,
                         ),
-                        if (autoUpdate)
-                          ListItem(
-                            title: Text(
-                              appLocalizations.resourceUpdateInterval,
-                            ),
-                            subtitle: Text(
-                              '$updateInterval ${appLocalizations.hours}',
-                            ),
-                            onTap: _updateInterval,
-                          ),
                       ],
                     ),
                   ),

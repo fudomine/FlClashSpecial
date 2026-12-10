@@ -9,7 +9,10 @@ part 'generated/clash_config.freezed.dart';
 
 part 'generated/clash_config.g.dart';
 
-const defaultClashConfig = PatchClashConfig();
+const defaultGeoUpdateInterval = 168;
+const defaultClashConfig = PatchClashConfig(
+  geoUpdateInterval: defaultGeoUpdateInterval,
+);
 
 const defaultTun = Tun();
 const defaultDns = Dns();
@@ -2203,12 +2206,18 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(defaultMitm) Mitm mitm,
   }) = _PatchClashConfig;
 
-  factory PatchClashConfig.fromJson(Map<String, Object?> json) =>
-      _$PatchClashConfigFromJson(
-        _withLegacyGeneralOverrideKeys(
-          _withLegacyTunOverride(_withLegacyDnsOverrideKeys(json)),
-        ),
-      );
+  factory PatchClashConfig.fromJson(Map<String, Object?> json) {
+    final normalized = {
+      ...json,
+      'geo-update-interval':
+          json['geo-update-interval'] ?? defaultGeoUpdateInterval,
+    };
+    return _$PatchClashConfigFromJson(
+      _withLegacyGeneralOverrideKeys(
+        _withLegacyTunOverride(_withLegacyDnsOverrideKeys(normalized)),
+      ),
+    );
+  }
 
   factory PatchClashConfig.safeFormJson(Map<String, Object?>? json) {
     if (json == null) {

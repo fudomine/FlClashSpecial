@@ -42,6 +42,7 @@ Future<List<NamedUrl>?> showNamedUrlsForm(
   FormFieldValidator<String>? urlValidator,
   Set<String> existingUrls = const {},
   bool withAgeSecretKey = false,
+  bool withLabel = true,
 }) {
   return showFormSheet<List<NamedUrl>>(
     context: context,
@@ -54,6 +55,7 @@ Future<List<NamedUrl>?> showNamedUrlsForm(
       batch: true,
       existingUrls: existingUrls,
       withAgeSecretKey: withAgeSecretKey,
+      withLabel: withLabel,
     ),
   );
 }
@@ -73,6 +75,7 @@ class NamedUrlForm extends StatefulWidget {
   final bool batch;
   final Set<String> existingUrls;
   final bool withAgeSecretKey;
+  final bool withLabel;
 
   const NamedUrlForm({
     super.key,
@@ -86,6 +89,7 @@ class NamedUrlForm extends StatefulWidget {
     this.batch = false,
     this.existingUrls = const {},
     this.withAgeSecretKey = false,
+    this.withLabel = true,
   });
 
   @override
@@ -162,7 +166,9 @@ class _NamedUrlFormState extends State<NamedUrlForm> {
   }
 
   ({_NamedUrlField field, String message})? _issue() {
-    final labelError = widget.labelValidator?.call(_labelController.text);
+    final labelError = widget.withLabel
+        ? widget.labelValidator?.call(_labelController.text)
+        : null;
     if (labelError != null) {
       return (field: _NamedUrlField.label, message: labelError);
     }
@@ -273,18 +279,19 @@ class _NamedUrlFormState extends State<NamedUrlForm> {
   ) {
     return generateSection(
       items: [
-        FormRow(
-          title: appLocalizations.name,
-          invalid: invalid == _NamedUrlField.label,
-          trailing: FormRowTextField(
-            controller: _labelController,
-            hintText: appLocalizations.optional,
-            textInputAction: TextInputAction.next,
-            inputFormatters: TextInputLimits.limit(TextInputLimits.name),
-            onChanged: _handleChanged,
-            onFieldSubmitted: (_) => _urlFocusNode.requestFocus(),
+        if (widget.withLabel)
+          FormRow(
+            title: appLocalizations.name,
+            invalid: invalid == _NamedUrlField.label,
+            trailing: FormRowTextField(
+              controller: _labelController,
+              hintText: appLocalizations.optional,
+              textInputAction: TextInputAction.next,
+              inputFormatters: TextInputLimits.limit(TextInputLimits.name),
+              onChanged: _handleChanged,
+              onFieldSubmitted: (_) => _urlFocusNode.requestFocus(),
+            ),
           ),
-        ),
         FormRow(
           title: _urlLabel,
           invalid: invalid == _NamedUrlField.url,

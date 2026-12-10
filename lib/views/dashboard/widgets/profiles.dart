@@ -111,6 +111,13 @@ class ProfilesCard extends ConsumerWidget {
     final sync = profile != null && profile.type == ProfileType.url
         ? _SyncButton(profile: profile)
         : null;
+    final lastUpdate = profile == null
+        ? null
+        : LastUpdateTimeText(
+            lastUpdateDate: updatedAt,
+            style: AppTextStyle.footnote.of(context).toLighter,
+            compact: true,
+          );
     final nameRow = Row(
       children: [
         Flexible(
@@ -144,27 +151,13 @@ class ProfilesCard extends ConsumerWidget {
           DashboardCardHeader(
             glyph: AppGlyphs.profiles,
             title: appLocalizations.profile,
-            chevron: mobile,
+            chevron: false,
             trailing: [
-              if (mobile)
-                ?sync
-              else
-                Transform.translate(
-                  offset: const Offset(8, 0),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      ?sync,
-                      DashboardIconButton(
-                        glyph: AppGlyphs.chevronForward,
-                        tooltip: appLocalizations.details(
-                          appLocalizations.profile,
-                        ),
-                        onPressed: () => _openProfile(context, profile),
-                      ),
-                    ],
-                  ),
-                ),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: 8,
+                children: [?lastUpdate, ?sync],
+              ),
             ],
           ),
           SizedBox(height: mobile ? 12 : 10),
@@ -173,33 +166,9 @@ class ProfilesCard extends ConsumerWidget {
           else
             nameRow,
           if (profile != null && !compact)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final time = updatedAt?.getLastUpdateTimeDesc(context);
-                final updated = time == null
-                    ? null
-                    : appLocalizations.profileUpdatedAt(time);
-                final fits =
-                    updated == null ||
-                    _widthOf(updated, label) +
-                            _rowGap +
-                            _widthOf(endText ?? '', label) <=
-                        constraints.maxWidth;
-                return Row(
-                  spacing: _rowGap,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        (fits ? updated : time) ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: label,
-                      ),
-                    ),
-                    ?end,
-                  ],
-                );
-              },
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: end,
             ),
           if (profile != null) ...[
             if (mobile) const SizedBox(height: 14) else const Spacer(),

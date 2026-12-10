@@ -750,7 +750,6 @@ class _RequestsViewState extends ConsumerState<RequestsView>
                   context.appLocalizations.connections,
                 ),
                 if (showsHttp) (RequestsSegment.http, 'HTTP'),
-                (RequestsSegment.dns, 'DNS'),
               ],
               value: _segment,
               onChanged: _setSegment,

@@ -16,10 +16,6 @@ import 'style.dart';
 import 'widget_registry.dart';
 import 'widgets/widgets.dart';
 
-// Narrower columns leave a pair of service cells too tight for a status, so
-// the grid stacks them in one.
-const _servicePairColumnMin = 290.0;
-
 const _maxColumnWidth = 440.0;
 
 class DashboardView extends ConsumerStatefulWidget {
@@ -59,17 +55,13 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   @override
   Widget build(BuildContext context) {
     final platform = widget.platform ?? SupportPlatform.currentPlatform;
-    final viewSize = ref.watch(viewSizeProvider);
-    final sideWidth = ref.watch(sideWidthProvider);
     final scale = math.max(1.0, MediaQuery.textScalerOf(context).scale(1));
-    final size = Size(viewSize.width - sideWidth, viewSize.height) / scale;
-    final editable = !DashboardDensity.of(size).isDesktop;
-    if (!editable) {
-      _editing = false;
-    }
-    final editing = _editing;
+    final editable = !DashboardDensity.of(
+      MediaQuery.sizeOf(context) / scale,
+    ).isDesktop;
     final gap = cardSpacingOf(context, ref.watch(viewModeProvider));
     final appLocalizations = context.appLocalizations;
+    final editing = _editing;
     return Scaffold(
       backgroundColor: DashboardColors.of(context).page,
       title: editing
@@ -93,11 +85,20 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
               onPressed: () => _setEditing(false),
             )
           : null,
-      // The providers learn a resize a frame late, too late for the cards.
+      // Use the body's live constraints so breakpoint changes follow the
+      // window during a resize.
       body: LayoutBuilder(
         builder: (context, constraints) {
           final room = constraints.biggest / scale;
           final layout = DashboardDensity.of(room);
+          final bodyEditable = !layout.isDesktop;
+          if (!bodyEditable && _editing) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && _editing) {
+                setState(() => _editing = false);
+              }
+            });
+          }
           return DashboardDensityScope(
             density: layout,
             scale: scale,
@@ -150,8 +151,6 @@ class _DesktopDashboard extends StatelessWidget {
     final topHeight = (compact ? 176 : 208) * scale;
     final controlHeight = (compact ? 56 : 64) * scale;
     final middleHeight = (compact ? 152 : 176) * scale;
-    final tablesHeight = connectionsTableMinHeight(density, scale);
-    final summaryHeight = (compact ? 112 : 120) * scale;
     return LayoutBuilder(
       builder: (context, constraints) {
         final room =
@@ -183,11 +182,6 @@ class _DesktopDashboard extends StatelessWidget {
                 (1, NetworkTakeoverTile(TakeoverSwitch.tun)),
               ]
             : const [(2, VpnTile())];
-        final half = columns ~/ 2;
-        final summaries = row([
-          (half, const ConnectionStatsCard()),
-          (half, const ProxyGroupsSummaryCard()),
-        ]);
         if (columns == 2) {
           return SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -213,13 +207,8 @@ class _DesktopDashboard extends StatelessWidget {
                 sized(controlHeight, row(switches)),
                 sized(
                   middleHeight,
-                  row(const [(1, IntranetIpCard()), (1, ProfilesCard())]),
+                  row(const [(2, ProfilesCard())]),
                 ),
-                sized(
-                  middleHeight,
-                  row(const [(1, ServiceStatusCard()), (1, MemoryInfo())]),
-                ),
-                sized(summaryHeight, summaries),
               ],
             ),
           );
@@ -239,62 +228,16 @@ class _DesktopDashboard extends StatelessWidget {
           ),
           sized(
             middleHeight,
-            row([
-              (1, const IntranetIpCard()),
-              (1, const ProfilesCard()),
-              (
-                1,
-                ServiceStatusCard(
-                  columns: column >= _servicePairColumnMin * scale ? 2 : 1,
-                ),
-              ),
-              (1, const MemoryInfo()),
-            ]),
+            row(const [(4, ProfilesCard())]),
           ),
         ];
-        final rowsHeight =
-            padding.vertical +
-            topHeight +
-            controlHeight +
-            middleHeight +
-            gap * 3;
-        final tablesFit = constraints.maxHeight >= rowsHeight + tablesHeight;
-        final fills = constraints.maxHeight >= rowsHeight + summaryHeight;
         return SingleChildScrollView(
           physics: const AlwaysScrollableScrollPhysics(),
-          child: SizedBox(
-            height: fills ? constraints.maxHeight : null,
-            child: Padding(
-              padding: padding,
-              child: Column(
-                spacing: gap,
-                children: [
-                  ...rows,
-                  if (tablesFit)
-                    Expanded(
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        spacing: gap,
-                        children: const [
-                          Expanded(
-                            flex: 3,
-                            child: RepaintBoundary(
-                              child: ConnectionsTableCard(),
-                            ),
-                          ),
-                          Expanded(
-                            flex: 2,
-                            child: RepaintBoundary(child: ProxyGroupsCard()),
-                          ),
-                        ],
-                      ),
-                    )
-                  else if (fills)
-                    Expanded(child: summaries)
-                  else
-                    sized(summaryHeight, summaries),
-                ],
-              ),
+          child: Padding(
+            padding: padding,
+            child: Column(
+              spacing: gap,
+              children: rows,
             ),
           ),
         );
@@ -339,7 +282,8 @@ class _MobileDashboard extends ConsumerWidget {
             final side = dashboardMobileSideOf(constraints.crossAxisExtent);
             final widgets = [
               for (final widget in saved)
-                if (widget.platforms.contains(platform)) widget,
+                if (widget.platforms.contains(platform) && !widget.hidden)
+                  widget,
             ];
             if (editing) {
               return DashboardEditor(
