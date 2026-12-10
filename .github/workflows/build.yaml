@@ -413,12 +413,9 @@ jobs:
           mv pubspec.yaml.tmp pubspec.yaml
 
       - name: Setup Android Signing
-        if: >-
-          startsWith(matrix.platform, 'android') &&
-          secrets.KEYSTORE != '' &&
-          secrets.KEY_ALIAS != '' &&
-          secrets.STORE_PASSWORD != '' &&
-          secrets.KEY_PASSWORD != ''
+        if: startsWith(matrix.platform, 'android') && env.HAS_ANDROID_SIGNING == 'true'
+        env:
+          HAS_ANDROID_SIGNING: ${{ secrets.KEYSTORE != '' && secrets.KEY_ALIAS != '' && secrets.STORE_PASSWORD != '' && secrets.KEY_PASSWORD != '' }}
         run: |
           echo "${{ secrets.KEYSTORE }}" | base64 --decode > android/app/keystore.jks
           {
