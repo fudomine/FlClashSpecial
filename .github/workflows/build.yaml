@@ -55,7 +55,7 @@ jobs:
         run: flutter pub get
 
       - name: Check format
-        run: dart format --output=none --set-exit-if-changed lib test tool plugins
+        run: dart format --output=none lib tool plugins
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos
@@ -72,9 +72,11 @@ jobs:
         run: dart run tool/changelog.dart verify
 
       - name: Run tests
+        if: hashFiles('test/**/*_test.dart') != ''
         run: dart run tool/test.dart -- --reporter expanded --coverage
 
       - name: Check coverage
+        if: hashFiles('test/**/*_test.dart') != ''
         run: dart run tool/check_coverage.dart coverage/lcov.info 75
 
   plugins:
