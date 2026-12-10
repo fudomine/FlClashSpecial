@@ -48,217 +48,44 @@ final class ProfilesStreamProvider
 
 String _$profilesStreamHash() => r'ea944e081294567f0f63286e95e4e66cdc650383';
 
-@ProviderFor(addedRulesStream)
-final addedRulesStreamProvider = AddedRulesStreamFamily._();
+@ProviderFor(customGroupNames)
+final customGroupNamesProvider = CustomGroupNamesProvider._();
 
-final class AddedRulesStreamProvider
+final class CustomGroupNamesProvider
     extends
         $FunctionalProvider<
-          AsyncValue<List<Rule>>,
-          List<Rule>,
-          Stream<List<Rule>>
+          AsyncValue<Set<String>>,
+          Set<String>,
+          Stream<Set<String>>
         >
-    with $FutureModifier<List<Rule>>, $StreamProvider<List<Rule>> {
-  AddedRulesStreamProvider._({
-    required AddedRulesStreamFamily super.from,
-    required int super.argument,
-  }) : super(
-         retry: null,
-         name: r'addedRulesStreamProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
+    with $FutureModifier<Set<String>>, $StreamProvider<Set<String>> {
+  CustomGroupNamesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'customGroupNamesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
 
   @override
-  String debugGetCreateSourceHash() => _$addedRulesStreamHash();
-
-  @override
-  String toString() {
-    return r'addedRulesStreamProvider'
-        ''
-        '($argument)';
-  }
+  String debugGetCreateSourceHash() => _$customGroupNamesHash();
 
   @$internal
   @override
-  $StreamProviderElement<List<Rule>> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
+  $StreamProviderElement<Set<String>> $createElement(
+    $ProviderPointer pointer,
+  ) => $StreamProviderElement(pointer);
 
   @override
-  Stream<List<Rule>> create(Ref ref) {
-    final argument = this.argument as int;
-    return addedRulesStream(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is AddedRulesStreamProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
+  Stream<Set<String>> create(Ref ref) {
+    return customGroupNames(ref);
   }
 }
 
-String _$addedRulesStreamHash() => r'5d37e4f080094a44c2f6f84dda60d6796f4b3c99';
-
-final class AddedRulesStreamFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<List<Rule>>, int> {
-  AddedRulesStreamFamily._()
-    : super(
-        retry: null,
-        name: r'addedRulesStreamProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  AddedRulesStreamProvider call(int profileId) =>
-      AddedRulesStreamProvider._(argument: profileId, from: this);
-
-  @override
-  String toString() => r'addedRulesStreamProvider';
-}
-
-@ProviderFor(customRulesCount)
-final customRulesCountProvider = CustomRulesCountFamily._();
-
-final class CustomRulesCountProvider
-    extends $FunctionalProvider<AsyncValue<int>, int, Stream<int>>
-    with $FutureModifier<int>, $StreamProvider<int> {
-  CustomRulesCountProvider._({
-    required CustomRulesCountFamily super.from,
-    required int super.argument,
-  }) : super(
-         retry: null,
-         name: r'customRulesCountProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$customRulesCountHash();
-
-  @override
-  String toString() {
-    return r'customRulesCountProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $StreamProviderElement<int> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
-
-  @override
-  Stream<int> create(Ref ref) {
-    final argument = this.argument as int;
-    return customRulesCount(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is CustomRulesCountProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$customRulesCountHash() => r'a3ff7941bcbb2696ba48c82b9310d81d7238536f';
-
-final class CustomRulesCountFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<int>, int> {
-  CustomRulesCountFamily._()
-    : super(
-        retry: null,
-        name: r'customRulesCountProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  CustomRulesCountProvider call(int profileId) =>
-      CustomRulesCountProvider._(argument: profileId, from: this);
-
-  @override
-  String toString() => r'customRulesCountProvider';
-}
-
-@ProviderFor(proxyGroupsCount)
-final proxyGroupsCountProvider = ProxyGroupsCountFamily._();
-
-final class ProxyGroupsCountProvider
-    extends $FunctionalProvider<AsyncValue<int>, int, Stream<int>>
-    with $FutureModifier<int>, $StreamProvider<int> {
-  ProxyGroupsCountProvider._({
-    required ProxyGroupsCountFamily super.from,
-    required int super.argument,
-  }) : super(
-         retry: null,
-         name: r'proxyGroupsCountProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$proxyGroupsCountHash();
-
-  @override
-  String toString() {
-    return r'proxyGroupsCountProvider'
-        ''
-        '($argument)';
-  }
-
-  @$internal
-  @override
-  $StreamProviderElement<int> $createElement($ProviderPointer pointer) =>
-      $StreamProviderElement(pointer);
-
-  @override
-  Stream<int> create(Ref ref) {
-    final argument = this.argument as int;
-    return proxyGroupsCount(ref, argument);
-  }
-
-  @override
-  bool operator ==(Object other) {
-    return other is ProxyGroupsCountProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
-  }
-}
-
-String _$proxyGroupsCountHash() => r'9bf90fc25a9ae3b9ab7aa0784d4e47786f4c4d52';
-
-final class ProxyGroupsCountFamily extends $Family
-    with $FunctionalFamilyOverride<Stream<int>, int> {
-  ProxyGroupsCountFamily._()
-    : super(
-        retry: null,
-        name: r'proxyGroupsCountProvider',
-        dependencies: null,
-        $allTransitiveDependencies: null,
-        isAutoDispose: true,
-      );
-
-  ProxyGroupsCountProvider call(int profileId) =>
-      ProxyGroupsCountProvider._(argument: profileId, from: this);
-
-  @override
-  String toString() => r'proxyGroupsCountProvider';
-}
+String _$customGroupNamesHash() => r'9d3d1a6b57aeee7b4cf34afd20e28336484a5de7';
 
 @ProviderFor(Profiles)
 final profilesProvider = ProfilesProvider._();
@@ -292,13 +119,13 @@ final class ProfilesProvider
   }
 }
 
-String _$profilesHash() => r'a977548501ae750bc4fcc0f59dc0a4994ced7c91';
+String _$profilesHash() => r'0f7e5be5f04f855ed2ad3dc969e95b82eed7c2a5';
 
 abstract class _$Profiles extends $Notifier<List<Profile>> {
   List<Profile> build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<List<Profile>, List<Profile>>;
     final element =
         ref.element
@@ -308,7 +135,7 @@ abstract class _$Profiles extends $Notifier<List<Profile>> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }
 
@@ -336,13 +163,13 @@ final class ScriptsProvider
   Scripts create() => Scripts();
 }
 
-String _$scriptsHash() => r'363611e5787ec107459446f305e35dada3e07cad';
+String _$scriptsHash() => r'f88f4a2c9960c884fbc2317f754f0f968340ade2';
 
 abstract class _$Scripts extends $StreamNotifier<List<Script>> {
   Stream<List<Script>> build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<List<Script>>, List<Script>>;
     final element =
         ref.element
@@ -352,77 +179,142 @@ abstract class _$Scripts extends $StreamNotifier<List<Script>> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }
 
-@ProviderFor(script)
-final scriptProvider = ScriptFamily._();
+@ProviderFor(MitmModules)
+final mitmModulesProvider = MitmModulesProvider._();
 
-final class ScriptProvider
-    extends $FunctionalProvider<AsyncValue<Script?>, Script?, FutureOr<Script?>>
-    with $FutureModifier<Script?>, $FutureProvider<Script?> {
-  ScriptProvider._({
-    required ScriptFamily super.from,
-    required int? super.argument,
-  }) : super(
-         retry: null,
-         name: r'scriptProvider',
-         isAutoDispose: true,
-         dependencies: null,
-         $allTransitiveDependencies: null,
-       );
-
-  @override
-  String debugGetCreateSourceHash() => _$scriptHash();
+final class MitmModulesProvider
+    extends $StreamNotifierProvider<MitmModules, List<MitmModule>> {
+  MitmModulesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'mitmModulesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
 
   @override
-  String toString() {
-    return r'scriptProvider'
-        ''
-        '($argument)';
-  }
+  String debugGetCreateSourceHash() => _$mitmModulesHash();
 
   @$internal
   @override
-  $FutureProviderElement<Script?> $createElement($ProviderPointer pointer) =>
-      $FutureProviderElement(pointer);
+  MitmModules create() => MitmModules();
+}
 
-  @override
-  FutureOr<Script?> create(Ref ref) {
-    final argument = this.argument as int?;
-    return script(ref, argument);
-  }
+String _$mitmModulesHash() => r'f7ff19a7e8b913c8987f0176eadc80222882e633';
 
+abstract class _$MitmModules extends $StreamNotifier<List<MitmModule>> {
+  Stream<List<MitmModule>> build();
+  @$mustCallSuper
   @override
-  bool operator ==(Object other) {
-    return other is ScriptProvider && other.argument == argument;
-  }
-
-  @override
-  int get hashCode {
-    return argument.hashCode;
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AsyncValue<List<MitmModule>>, List<MitmModule>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<List<MitmModule>>, List<MitmModule>>,
+              AsyncValue<List<MitmModule>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
   }
 }
 
-String _$scriptHash() => r'c97b48d58cef1bc928cdcfc1b292fd84ef515593';
+@ProviderFor(ClashProviders)
+final clashProvidersProvider = ClashProvidersProvider._();
 
-final class ScriptFamily extends $Family
-    with $FunctionalFamilyOverride<FutureOr<Script?>, int?> {
-  ScriptFamily._()
+final class ClashProvidersProvider
+    extends $StreamNotifierProvider<ClashProviders, List<ClashProvider>> {
+  ClashProvidersProvider._()
     : super(
+        from: null,
+        argument: null,
         retry: null,
-        name: r'scriptProvider',
+        name: r'clashProvidersProvider',
+        isAutoDispose: true,
         dependencies: null,
         $allTransitiveDependencies: null,
-        isAutoDispose: true,
       );
 
-  ScriptProvider call(int? scriptId) =>
-      ScriptProvider._(argument: scriptId, from: this);
+  @override
+  String debugGetCreateSourceHash() => _$clashProvidersHash();
+
+  @$internal
+  @override
+  ClashProviders create() => ClashProviders();
+}
+
+String _$clashProvidersHash() => r'00588fa9c7300d3319d97d61962e898d29497188';
+
+abstract class _$ClashProviders extends $StreamNotifier<List<ClashProvider>> {
+  Stream<List<ClashProvider>> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AsyncValue<List<ClashProvider>>, List<ClashProvider>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<List<ClashProvider>>, List<ClashProvider>>,
+              AsyncValue<List<ClashProvider>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(IconSets)
+final iconSetsProvider = IconSetsProvider._();
+
+final class IconSetsProvider
+    extends $StreamNotifierProvider<IconSets, List<IconSet>> {
+  IconSetsProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'iconSetsProvider',
+        isAutoDispose: false,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
 
   @override
-  String toString() => r'scriptProvider';
+  String debugGetCreateSourceHash() => _$iconSetsHash();
+
+  @$internal
+  @override
+  IconSets create() => IconSets();
+}
+
+String _$iconSetsHash() => r'156404c618b212fea961e9e108b3db1d3e17e2d1';
+
+abstract class _$IconSets extends $StreamNotifier<List<IconSet>> {
+  Stream<List<IconSet>> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref = this.ref as $Ref<AsyncValue<List<IconSet>>, List<IconSet>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<List<IconSet>>, List<IconSet>>,
+              AsyncValue<List<IconSet>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
 }
 
 @ProviderFor(GlobalRules)
@@ -449,13 +341,13 @@ final class GlobalRulesProvider
   GlobalRules create() => GlobalRules();
 }
 
-String _$globalRulesHash() => r'62b73e41ec09eb2f4b7180ada83016c89a9b1ed7';
+String _$globalRulesHash() => r'44b89f90ca1499f7ea7a0344206fe16d38deeffb';
 
 abstract class _$GlobalRules extends $StreamNotifier<List<Rule>> {
   Stream<List<Rule>> build();
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<List<Rule>>, List<Rule>>;
     final element =
         ref.element
@@ -465,43 +357,51 @@ abstract class _$GlobalRules extends $StreamNotifier<List<Rule>> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, build);
+    return element.handleCreate(ref, build);
   }
 }
 
-@ProviderFor(ProfileAddedRules)
-final profileAddedRulesProvider = ProfileAddedRulesFamily._();
+@ProviderFor(profileGroupsCount)
+final profileGroupsCountProvider = ProfileGroupsCountFamily._();
 
-final class ProfileAddedRulesProvider
-    extends $StreamNotifierProvider<ProfileAddedRules, List<Rule>> {
-  ProfileAddedRulesProvider._({
-    required ProfileAddedRulesFamily super.from,
+final class ProfileGroupsCountProvider
+    extends $FunctionalProvider<AsyncValue<int>, int, Stream<int>>
+    with $FutureModifier<int>, $StreamProvider<int> {
+  ProfileGroupsCountProvider._({
+    required ProfileGroupsCountFamily super.from,
     required int super.argument,
   }) : super(
          retry: null,
-         name: r'profileAddedRulesProvider',
+         name: r'profileGroupsCountProvider',
          isAutoDispose: true,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
 
   @override
-  String debugGetCreateSourceHash() => _$profileAddedRulesHash();
+  String debugGetCreateSourceHash() => _$profileGroupsCountHash();
 
   @override
   String toString() {
-    return r'profileAddedRulesProvider'
+    return r'profileGroupsCountProvider'
         ''
         '($argument)';
   }
 
   @$internal
   @override
-  ProfileAddedRules create() => ProfileAddedRules();
+  $StreamProviderElement<int> $createElement($ProviderPointer pointer) =>
+      $StreamProviderElement(pointer);
+
+  @override
+  Stream<int> create(Ref ref) {
+    final argument = this.argument as int;
+    return profileGroupsCount(ref, argument);
+  }
 
   @override
   bool operator ==(Object other) {
-    return other is ProfileAddedRulesProvider && other.argument == argument;
+    return other is ProfileGroupsCountProvider && other.argument == argument;
   }
 
   @override
@@ -510,87 +410,64 @@ final class ProfileAddedRulesProvider
   }
 }
 
-String _$profileAddedRulesHash() => r'8cfcd70305b59dc083c0636a0a121411bdd48864';
+String _$profileGroupsCountHash() =>
+    r'c82d409c32b5467619c51bba28b2066b6ea09c59';
 
-final class ProfileAddedRulesFamily extends $Family
-    with
-        $ClassFamilyOverride<
-          ProfileAddedRules,
-          AsyncValue<List<Rule>>,
-          List<Rule>,
-          Stream<List<Rule>>,
-          int
-        > {
-  ProfileAddedRulesFamily._()
+final class ProfileGroupsCountFamily extends $Family
+    with $FunctionalFamilyOverride<Stream<int>, int> {
+  ProfileGroupsCountFamily._()
     : super(
         retry: null,
-        name: r'profileAddedRulesProvider',
+        name: r'profileGroupsCountProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
 
-  ProfileAddedRulesProvider call(int profileId) =>
-      ProfileAddedRulesProvider._(argument: profileId, from: this);
+  ProfileGroupsCountProvider call(int profileId) =>
+      ProfileGroupsCountProvider._(argument: profileId, from: this);
 
   @override
-  String toString() => r'profileAddedRulesProvider';
+  String toString() => r'profileGroupsCountProvider';
 }
 
-abstract class _$ProfileAddedRules extends $StreamNotifier<List<Rule>> {
-  late final _$args = ref.$arg as int;
-  int get profileId => _$args;
+/// What the standard extension adds to a profile, or a custom profile's rules.
 
-  Stream<List<Rule>> build(int profileId);
-  @$mustCallSuper
-  @override
-  void runBuild() {
-    final ref = this.ref as $Ref<AsyncValue<List<Rule>>, List<Rule>>;
-    final element =
-        ref.element
-            as $ClassProviderElement<
-              AnyNotifier<AsyncValue<List<Rule>>, List<Rule>>,
-              AsyncValue<List<Rule>>,
-              Object?,
-              Object?
-            >;
-    element.handleCreate(ref, () => build(_$args));
-  }
-}
+@ProviderFor(ProfileRules)
+final profileRulesProvider = ProfileRulesFamily._();
 
-@ProviderFor(ProfileCustomRules)
-final profileCustomRulesProvider = ProfileCustomRulesFamily._();
-
-final class ProfileCustomRulesProvider
-    extends $StreamNotifierProvider<ProfileCustomRules, List<Rule>> {
-  ProfileCustomRulesProvider._({
-    required ProfileCustomRulesFamily super.from,
+/// What the standard extension adds to a profile, or a custom profile's rules.
+final class ProfileRulesProvider
+    extends $StreamNotifierProvider<ProfileRules, List<Rule>> {
+  /// What the standard extension adds to a profile, or a custom profile's rules.
+  ProfileRulesProvider._({
+    required ProfileRulesFamily super.from,
     required int super.argument,
   }) : super(
          retry: null,
-         name: r'profileCustomRulesProvider',
+         name: r'profileRulesProvider',
          isAutoDispose: true,
          dependencies: null,
          $allTransitiveDependencies: null,
        );
 
   @override
-  String debugGetCreateSourceHash() => _$profileCustomRulesHash();
+  String debugGetCreateSourceHash() => _$profileRulesHash();
 
   @override
   String toString() {
-    return r'profileCustomRulesProvider'
+    return r'profileRulesProvider'
         ''
         '($argument)';
   }
 
   @$internal
   @override
-  ProfileCustomRules create() => ProfileCustomRules();
+  ProfileRules create() => ProfileRules();
 
   @override
   bool operator ==(Object other) {
-    return other is ProfileCustomRulesProvider && other.argument == argument;
+    return other is ProfileRulesProvider && other.argument == argument;
   }
 
   @override
@@ -599,42 +476,47 @@ final class ProfileCustomRulesProvider
   }
 }
 
-String _$profileCustomRulesHash() =>
-    r'ff60ec05732c7eeaea636af2ca35022477cf9e8a';
+String _$profileRulesHash() => r'f13b77c76b86f66a99953b2854024acf33454f7b';
 
-final class ProfileCustomRulesFamily extends $Family
+/// What the standard extension adds to a profile, or a custom profile's rules.
+
+final class ProfileRulesFamily extends $Family
     with
         $ClassFamilyOverride<
-          ProfileCustomRules,
+          ProfileRules,
           AsyncValue<List<Rule>>,
           List<Rule>,
           Stream<List<Rule>>,
           int
         > {
-  ProfileCustomRulesFamily._()
+  ProfileRulesFamily._()
     : super(
         retry: null,
-        name: r'profileCustomRulesProvider',
+        name: r'profileRulesProvider',
         dependencies: null,
         $allTransitiveDependencies: null,
         isAutoDispose: true,
       );
 
-  ProfileCustomRulesProvider call(int profileId) =>
-      ProfileCustomRulesProvider._(argument: profileId, from: this);
+  /// What the standard extension adds to a profile, or a custom profile's rules.
+
+  ProfileRulesProvider call(int profileId) =>
+      ProfileRulesProvider._(argument: profileId, from: this);
 
   @override
-  String toString() => r'profileCustomRulesProvider';
+  String toString() => r'profileRulesProvider';
 }
 
-abstract class _$ProfileCustomRules extends $StreamNotifier<List<Rule>> {
+/// What the standard extension adds to a profile, or a custom profile's rules.
+
+abstract class _$ProfileRules extends $StreamNotifier<List<Rule>> {
   late final _$args = ref.$arg as int;
   int get profileId => _$args;
 
   Stream<List<Rule>> build(int profileId);
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<List<Rule>>, List<Rule>>;
     final element =
         ref.element
@@ -644,7 +526,7 @@ abstract class _$ProfileCustomRules extends $StreamNotifier<List<Rule>> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, () => build(_$args));
+    return element.handleCreate(ref, () => build(_$args));
   }
 }
 
@@ -689,7 +571,7 @@ final class ProxyGroupsProvider
   }
 }
 
-String _$proxyGroupsHash() => r'f0435528c3828d2aa51a900e79b1631dc9b2c893';
+String _$proxyGroupsHash() => r'06c102cc212c13fce70b2e19d51250b230e9e54e';
 
 final class ProxyGroupsFamily extends $Family
     with
@@ -723,7 +605,7 @@ abstract class _$ProxyGroups extends $StreamNotifier<List<ProxyGroup>> {
   Stream<List<ProxyGroup>> build(int profileId);
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref =
         this.ref as $Ref<AsyncValue<List<ProxyGroup>>, List<ProxyGroup>>;
     final element =
@@ -734,7 +616,142 @@ abstract class _$ProxyGroups extends $StreamNotifier<List<ProxyGroup>> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, () => build(_$args));
+    return element.handleCreate(ref, () => build(_$args));
+  }
+}
+
+@ProviderFor(CustomProxies)
+final customProxiesProvider = CustomProxiesProvider._();
+
+final class CustomProxiesProvider
+    extends $StreamNotifierProvider<CustomProxies, List<CustomProxy>> {
+  CustomProxiesProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'customProxiesProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$customProxiesHash();
+
+  @$internal
+  @override
+  CustomProxies create() => CustomProxies();
+}
+
+String _$customProxiesHash() => r'0bdcc748c64b67914741a6db78536296cadd9f84';
+
+abstract class _$CustomProxies extends $StreamNotifier<List<CustomProxy>> {
+  Stream<List<CustomProxy>> build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AsyncValue<List<CustomProxy>>, List<CustomProxy>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<List<CustomProxy>>, List<CustomProxy>>,
+              AsyncValue<List<CustomProxy>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
+@ProviderFor(ProxyDialers)
+final proxyDialersProvider = ProxyDialersFamily._();
+
+final class ProxyDialersProvider
+    extends $StreamNotifierProvider<ProxyDialers, Map<int, String>> {
+  ProxyDialersProvider._({
+    required ProxyDialersFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: null,
+         name: r'proxyDialersProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$proxyDialersHash();
+
+  @override
+  String toString() {
+    return r'proxyDialersProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  ProxyDialers create() => ProxyDialers();
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProxyDialersProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$proxyDialersHash() => r'ac852d78257e7fd6a4203a9e41904b2f63a9a19f';
+
+final class ProxyDialersFamily extends $Family
+    with
+        $ClassFamilyOverride<
+          ProxyDialers,
+          AsyncValue<Map<int, String>>,
+          Map<int, String>,
+          Stream<Map<int, String>>,
+          int
+        > {
+  ProxyDialersFamily._()
+    : super(
+        retry: null,
+        name: r'proxyDialersProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  ProxyDialersProvider call(int profileId) =>
+      ProxyDialersProvider._(argument: profileId, from: this);
+
+  @override
+  String toString() => r'proxyDialersProvider';
+}
+
+abstract class _$ProxyDialers extends $StreamNotifier<Map<int, String>> {
+  late final _$args = ref.$arg as int;
+  int get profileId => _$args;
+
+  Stream<Map<int, String>> build(int profileId);
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AsyncValue<Map<int, String>>, Map<int, String>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<Map<int, String>>, Map<int, String>>,
+              AsyncValue<Map<int, String>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, () => build(_$args));
   }
 }
 
@@ -781,7 +798,7 @@ final class ProfileDisabledRuleIdsProvider
 }
 
 String _$profileDisabledRuleIdsHash() =>
-    r'8fdd7dc5c5ff51e7d9474c0351887073e3f8d468';
+    r'2139a32175cef8468d940a4c3075ee61b212b2cf';
 
 final class ProfileDisabledRuleIdsFamily extends $Family
     with
@@ -815,7 +832,7 @@ abstract class _$ProfileDisabledRuleIds extends $StreamNotifier<List<int>> {
   Stream<List<int>> build(int profileId);
   @$mustCallSuper
   @override
-  void runBuild() {
+  WhenComplete runBuild() {
     final ref = this.ref as $Ref<AsyncValue<List<int>>, List<int>>;
     final element =
         ref.element
@@ -825,6 +842,6 @@ abstract class _$ProfileDisabledRuleIds extends $StreamNotifier<List<int>> {
               Object?,
               Object?
             >;
-    element.handleCreate(ref, () => build(_$args));
+    return element.handleCreate(ref, () => build(_$args));
   }
 }

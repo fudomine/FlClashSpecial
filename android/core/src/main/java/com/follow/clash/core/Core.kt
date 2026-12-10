@@ -1,136 +1,103 @@
 package com.follow.clash.core
 
+import com.follow.clash.core.mobile.Mobile
+import com.follow.clash.core.mobile.ResultHandler
+import com.follow.clash.core.mobile.TunHandler
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.URL
+import java.net.URI
 
-data object Core {
-    private external fun startTun(
-        fd: Int,
-        cb: TunInterface,
-        stack: String,
-        address: String,
+object Core {
+    /** Loads the Go library and runs its package init, which the first call otherwise pays for. */
+    fun load() = Mobile.touch()
+
+    fun forceGC() = Mobile.forceGC()
+
+    fun setMitmPressure(level: Int) = Mobile.setMitmPressure(level)
+
+    fun updateDNS(
         dns: String,
-    )
+    ) = Mobile.updateDns(dns)
 
-    external fun forceGC(
-    )
-
-    external fun updateDNS(
-        dns: String,
-    )
+    fun resetNetwork() = Mobile.resetNetwork()
 
     private fun parseInetSocketAddress(address: String): InetSocketAddress {
-        val url = URL("https://$address")
-
-        return InetSocketAddress(InetAddress.getByName(url.host), url.port)
+        val uri = URI("tcp://$address")
+        val host = requireNotNull(uri.host) { "Missing host in address: $address" }
+        require(uri.port >= 0) { "Missing port in address: $address" }
+        return InetSocketAddress(InetAddress.getByName(host), uri.port)
     }
 
     fun startTun(
         fd: Int,
         protect: (Int) -> Boolean,
-        resolverProcess: (protocol: Int, source: InetSocketAddress, target: InetSocketAddress, uid: Int) -> String,
+        resolveUid: (protocol: Int, source: InetSocketAddress, target: InetSocketAddress) -> Int,
+        resolvePackage: (uid: Int) -> String,
         stack: String,
         address: String,
         dns: String,
-    ) {
-        startTun(
+        options: String,
+    ): Boolean {
+        return Mobile.startTun(
             fd,
-            object : TunInterface {
-                override fun protect(fd: Int) {
-                    protect(fd)
-                }
+            object : TunHandler {
+                override fun protect(fd: Int): Boolean = protect(fd)
 
-                override fun resolverProcess(
+                override fun resolveUid(
                     protocol: Int,
                     source: String,
                     target: String,
-                    uid: Int
-                ): String {
-                    return resolverProcess(
+                ): Int {
+                    return resolveUid(
                         protocol,
                         parseInetSocketAddress(source),
                         parseInetSocketAddress(target),
-                        uid,
                     )
                 }
+
+                override fun resolvePackage(uid: Int): String = resolvePackage(uid)
             },
             stack,
             address,
-            dns
+            dns,
+            options,
         )
     }
 
-    external fun suspended(
-        suspended: Boolean,
-    )
-
-    private external fun invokeAction(
+    fun invokeMethod(
         data: String,
-        cb: InvokeInterface
-    )
-
-    fun invokeAction(
-        data: String,
-        cb: (result: String?) -> Unit
+        cb: (result: ByteArray?) -> Unit,
     ) {
-        invokeAction(
-            data,
-            object : InvokeInterface {
-                override fun onResult(result: String?) {
-                    cb(result)
-                }
-            },
-        )
+        Mobile.invokeMethod(data, ResultHandler { result -> cb(result) })
     }
 
-    private external fun setEventListener(cb: InvokeInterface?)
-
-    fun callSetEventListener(
-        cb: ((result: String?) -> Unit)?
+    fun updateEventListener(
+        callback: ((result: ByteArray) -> Unit)?,
     ) {
-        when (cb != null) {
-            true -> setEventListener(
-                object : InvokeInterface {
-                    override fun onResult(result: String?) {
-                        cb(result)
-                    }
-                },
-            )
-
-            false -> setEventListener(null)
-        }
+        Mobile.setEventListener(
+            callback?.let { ResultHandler { result -> it(result ?: ByteArray(0)) } },
+        )
     }
 
     fun quickSetup(
         initParamsString: String,
         setupParamsString: String,
-        cb: (result: String?) -> Unit,
+        callback: (result: String?) -> Unit,
     ) {
-        quickSetup(
+        Mobile.quickSetup(
             initParamsString,
             setupParamsString,
-            object : InvokeInterface {
-                override fun onResult(result: String?) {
-                    cb(result)
-                }
-            },
+            ResultHandler { result -> callback(result?.decodeToString()) },
         )
     }
 
-    private external fun quickSetup(
-        initParamsString: String,
-        setupParamsString: String,
-        cb: InvokeInterface
-    )
+    fun stopTun() = Mobile.stopTun()
 
-    external fun stopTun()
+    fun startListener() = Mobile.startListener()
 
-    external fun getTraffic(onlyStatisticsProxy: Boolean): String
+    fun stopListener() = Mobile.stopListener()
 
-    external fun getTotalTraffic(onlyStatisticsProxy: Boolean): String
+    fun getTraffic(onlyStatisticsProxy: Boolean): String = Mobile.getTraffic(onlyStatisticsProxy)
 
-    init {
-        System.loadLibrary("core")
-    }
+    fun getTotalTraffic(onlyStatisticsProxy: Boolean): String = Mobile.getTotalTraffic(onlyStatisticsProxy)
 }

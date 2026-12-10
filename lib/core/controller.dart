@@ -1,54 +1,53 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/core/interface.dart';
+import 'package:fl_clash/core/spill.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
 
-class CoreController {
+/// Every [CoreHandlerInterface] method passes through unless redeclared here.
+extension type CoreController._(CoreHandlerInterface _interface)
+    implements CoreHandlerInterface {
   static CoreController? _instance;
-  late CoreHandlerInterface _interface;
 
-  CoreController._internal() {
-    if (system.isAndroid) {
-      _interface = coreLib!;
-    } else {
-      _interface = coreService!;
-    }
+  factory CoreController() {
+    return _instance ??= CoreController._(
+      system.isAndroid ? coreLib! : coreService!,
+    );
   }
 
   @visibleForTesting
-  CoreController.test(this._interface);
+  factory CoreController.test(CoreHandlerInterface interface) {
+    return _instance = CoreController._(interface);
+  }
+
+  @visibleForTesting
+  CoreController.scoped(this._interface);
 
   @visibleForTesting
   static void resetInstance() {
     _instance = null;
   }
 
-  factory CoreController() {
-    _instance ??= CoreController._internal();
-    return _instance!;
-  }
-
-  bool get isCompleted => _interface.completer.isCompleted;
-
-  Future<String> preload() {
-    return _interface.preload();
-  }
-
-  static Future<void> initGeo() async {
+  static Future<void> ensureHomeDir() async {
     final homePath = await appPath.homeDirPath;
     final homeDir = Directory(homePath);
     final isExists = await homeDir.exists();
     if (!isExists) {
       await homeDir.create(recursive: true);
     }
+    await system.grantHomeDirAccess(homePath);
+  }
+
+  static Future<void> initGeo() async {
+    final homePath = await appPath.homeDirPath;
     const geoFileNameList = [MMDB, GEOIP, GEOSITE, ASN];
     try {
       for (final geoFileName in geoFileNameList) {
@@ -57,7 +56,14 @@ class CoreController {
         if (isExists) {
           continue;
         }
-        final data = await rootBundle.load('assets/data/$geoFileName');
+        final asset = 'assets/data/$geoFileName';
+        // rootBundle inflates the asset on the platform thread, which Android
+        // shares with the UI: the four files stall frames for over 100 ms.
+        if (app case final app?) {
+          await app.extractAsset(asset, geoFile.path);
+          continue;
+        }
+        final data = await rootBundle.load(asset);
         final List<int> bytes = data.buffer.asUint8List();
         await geoFile.writeAsBytes(bytes, flush: true);
       }
@@ -70,46 +76,94 @@ class CoreController {
     }
   }
 
-  Future<bool> init(int version) async {
+  Future<void> init(int version) async {
+    await ensureHomeDir();
     await initGeo();
     final homeDirPath = await appPath.homeDirPath;
-    return _interface.init(InitParams(homeDir: homeDirPath, version: version));
+    await _interface.init(InitParams(homeDir: homeDirPath, version: version));
   }
 
-  Future<void> shutdown(bool isUser) async {
-    await _interface.shutdown(isUser);
+  /// An age-encrypted config is rewritten in place into its plaintext, and a
+  /// share-link list into a config of its proxies.
+  Future<String?> validateProfile(
+    String path, [
+    String ageSecretKey = '',
+  ]) async {
+    final file = File(path);
+    if (await file.isAgeEncrypted) {
+      if (ageSecretKey.isEmpty) {
+        throw const AgeSecretKeyRequiredException();
+      }
+      await file.safeWriteAsString(
+        await _interface.decryptConfig(path, ageSecretKey),
+      );
+    }
+    final issue = await _interface.validateConfig(path);
+    if (issue == null) {
+      return null;
+    }
+    final List<Map<String, dynamic>> proxies;
+    try {
+      proxies = await _interface.convertProxies(path);
+    } on Exception {
+      return issue;
+    }
+    if (proxies.isEmpty) {
+      return issue;
+    }
+    await file.safeWriteAsString(await encodeYamlTask({'proxies': proxies}));
+    return _interface.validateConfig(path);
   }
 
-  FutureOr<bool> get isInit => _interface.isInit;
-
-  Future<String> validateConfig(String path) async {
-    final res = await _interface.validateConfig(path);
-    return res;
+  Future<Map<int, String>> validateProxies(List<Map<String, dynamic>> proxies) {
+    if (proxies.isEmpty) {
+      return Future.value(const {});
+    }
+    return _interface.validateProxies(proxies);
   }
 
-  Future<String> validateConfigWithData(String data) async {
+  Future<Map<int, String>> validateFilters(List<String> filters) {
+    if (filters.isEmpty) {
+      return Future.value(const {});
+    }
+    return _interface.validateFilters(filters);
+  }
+
+  Future<List<String>> encodeShareLinks(List<Map<String, dynamic>> proxies) {
+    if (proxies.isEmpty) {
+      return Future.value(const []);
+    }
+    return _interface.encodeShareLinks(proxies);
+  }
+
+  Future<List<List<Map<String, dynamic>>>> decodeShareLinks(
+    List<String> lines,
+  ) {
+    if (lines.isEmpty) {
+      return Future.value(const []);
+    }
+    return _interface.decodeShareLinks(lines);
+  }
+
+  Future<String?> validateConfigWithData(List<int> data) async {
     final path = await appPath.tempFilePath;
     final file = File(path);
-    await file.safeWriteAsString(data);
-    final res = await _interface.validateConfig(path);
-    await File(path).safeDelete();
-    return res;
-  }
-
-  Future<String> updateConfig(UpdateParams updateParams) async {
-    return _interface.updateConfig(updateParams);
-  }
-
-  Future<String> setupConfig({
-    required SetupParams params,
-    required SetupState setupState,
-    VoidCallback? preloadInvoke,
-  }) async {
-    final res = _interface.setupConfig(params);
-    if (preloadInvoke != null) {
-      preloadInvoke();
+    await file.safeWriteAsBytes(data);
+    try {
+      return await _interface.validateConfig(path);
+    } finally {
+      await file.safeDelete();
     }
-    return res;
+  }
+
+  Future<void> setupConfig({
+    required SetupParams params,
+    Future<void> Function()? preloadInvoke,
+  }) async {
+    if (preloadInvoke == null) {
+      return _interface.setupConfig(params);
+    }
+    await (_interface.setupConfig(params), preloadInvoke()).wait;
   }
 
   Future<List<Group>> getProxiesGroups({
@@ -130,157 +184,34 @@ class CoreController {
     );
   }
 
-  FutureOr<String> changeProxy(ChangeProxyParams changeProxyParams) async {
-    return await _interface.changeProxy(changeProxyParams);
+  Future<Map<String, dynamic>> readConfig(int id) async {
+    final path = await appPath.getProfilePath(id.toString());
+    final data = await _interface.readConfig(path);
+    data['rules'] = data['rule'];
+    data.remove('rule');
+    return data;
   }
 
-  Future<List<TrackerInfo>> getConnections() async {
-    final res = await _interface.getConnections();
-    final connectionsData = json.decode(res) as Map;
-    final connectionsRaw = connectionsData['connections'] as List? ?? [];
-    return connectionsRaw.map((e) => TrackerInfo.fromJson(e)).toList();
-  }
-
-  Future<void> closeConnection(String id) async {
-    await _interface.closeConnection(id);
-  }
-
-  Future<void> closeConnections() async {
-    await _interface.closeConnections();
-  }
-
-  Future<void> resetConnections() async {
-    await _interface.resetConnections();
-  }
-
-  Future<List<ExternalProvider>> getExternalProviders() async {
-    final externalProvidersRawString = await _interface.getExternalProviders();
-    if (externalProvidersRawString.isEmpty) {
-      return [];
-    }
-    final externalProviders =
-        (await externalProvidersRawString.commonToJSON<List<dynamic>>())
-            .map((item) => ExternalProvider.fromJson(item))
-            .toList();
-    return externalProviders;
-  }
-
-  Future<ExternalProvider?> getExternalProvider(
-    String externalProviderName,
-  ) async {
-    final externalProvidersRawString = await _interface.getExternalProvider(
-      externalProviderName,
-    );
-    if (externalProvidersRawString.isEmpty) {
-      return null;
-    }
-    return ExternalProvider.fromJson(json.decode(externalProvidersRawString));
-  }
-
-  Future<String> updateGeoData(UpdateGeoDataParams params) {
-    return _interface.updateGeoData(params);
-  }
-
-  Future<String> sideLoadExternalProvider({
-    required String providerName,
-    required String data,
-  }) {
-    return _interface.sideLoadExternalProvider(
-      providerName: providerName,
-      data: data,
+  Future<Map<String, dynamic>> getProfileOutbounds(int id) async {
+    return _interface.getProfileOutbounds(
+      await appPath.getProfilePath(id.toString()),
     );
   }
 
-  Future<String> updateExternalProvider({required String providerName}) async {
-    return _interface.updateExternalProvider(providerName);
+  Future<String> buildProfile(SetupBase base) async {
+    return readSpilledText(await _interface.buildProfile(base));
   }
 
-  Future<bool> startListener() async {
-    return _interface.startListener();
+  Future<String?> getProfileMatchTarget(int id) async {
+    final path = await appPath.getProfilePath(id.toString());
+    return lastMatchTarget((await _interface.getProfileBase(path)).matchRules);
   }
 
-  Future<bool> stopListener() async {
-    return _interface.stopListener();
-  }
-
-  Future<Delay> getDelay(String url, String proxyName) async {
-    final data = await _interface.asyncTestDelay(url, proxyName);
-    return Delay.fromJson(json.decode(data));
-  }
-
-  Future<Map<String, dynamic>> getConfig(int id) async {
-    final profilePath = await appPath.getProfilePath(id.toString());
-    final res = await _interface.getConfig(profilePath);
-    if (res.isSuccess) {
-      final data = Map<String, dynamic>.from(res.data);
-      data['rules'] = data['rule'];
-      data.remove('rule');
-      return data;
-    } else {
-      throw res.message;
-    }
-  }
-
-  Future<Traffic> getTraffic(bool onlyStatisticsProxy) async {
-    final trafficString = await _interface.getTraffic(onlyStatisticsProxy);
-    if (trafficString.isEmpty) {
-      return const Traffic();
-    }
-    return Traffic.fromJson(json.decode(trafficString));
-  }
-
-  Future<IpInfo?> getCountryCode(String ip) async {
-    final countryCode = await _interface.getCountryCode(ip);
-    if (countryCode.isEmpty) {
-      return null;
-    }
-    return IpInfo(ip: ip, countryCode: countryCode);
-  }
-
-  Future<Traffic> getTotalTraffic(bool onlyStatisticsProxy) async {
-    final totalTrafficString = await _interface.getTotalTraffic(
-      onlyStatisticsProxy,
-    );
-    if (totalTrafficString.isEmpty) {
-      return const Traffic();
-    }
-    return Traffic.fromJson(json.decode(totalTrafficString));
-  }
-
-  Future<int> getMemory() async {
-    final value = await _interface.getMemory();
-    if (value.isEmpty) {
-      return 0;
-    }
-    return int.parse(value);
-  }
-
-  void resetTraffic() {
-    _interface.resetTraffic();
-  }
-
-  void startLog() {
-    _interface.startLog();
-  }
-
-  void stopLog() {
-    _interface.stopLog();
-  }
-
-  Future<void> requestGc() async {
-    await _interface.forceGc();
-  }
-
-  Future<void> destroy() async {
-    await _interface.destroy();
-  }
-
-  Future<void> crash() async {
-    await _interface.crash();
-  }
-
-  Future<String> deleteFile(String path) async {
-    return _interface.deleteFile(path);
+  Future<({ProfileBase base, String path})> getProfileBase(int id) async {
+    final path = await appPath.getProfilePath(id.toString());
+    final base = await _interface.getProfileBase(path);
+    final config = Map<String, dynamic>.from(base.config)..remove('rule');
+    return (base: base.copyWith(config: config), path: path);
   }
 }
 

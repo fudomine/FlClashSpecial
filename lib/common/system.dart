@@ -1,18 +1,27 @@
 import 'dart:ffi';
 import 'dart:io';
 
-import 'package:device_info_plus/device_info_plus.dart';
 import 'package:ffi/ffi.dart';
+import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/system_dns.dart';
+import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/widgets/input.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
-import 'package:path/path.dart';
+import 'package:prism_ui/banner.dart';
+import 'package:rust_api/rust_api.dart' as rust_api;
+
+typedef ProcessRunner =
+    Future<ProcessResult> Function(String executable, List<String> arguments);
 
 class System {
   static System? _instance;
+  bool _isTV = false;
+
+  @visibleForTesting
+  ProcessRunner runProcess = Process.run;
 
   System._internal();
 
@@ -31,37 +40,154 @@ class System {
 
   bool get isLinux => Platform.isLinux;
 
-  Future<int> get version async {
-    final deviceInfo = await DeviceInfoPlugin().deviceInfo;
-    return switch (Platform.operatingSystem) {
-      'macos' => (deviceInfo as MacOsDeviceInfo).majorVersion,
-      'android' => (deviceInfo as AndroidDeviceInfo).version.sdkInt,
-      'windows' => (deviceInfo as WindowsDeviceInfo).majorVersion,
-      String() => 0,
-    };
+  bool get isTV => _isTV;
+
+  /// The OS major version: the API level on Android, the macOS major
+  /// version, 10 on Windows 10 and 11 alike, and 0 elsewhere.
+  Future<int> init() async {
+    if (isAndroid) {
+      final info = await app!.getDeviceInfo();
+      _isTV = info.isTelevision;
+      return info.sdkInt;
+    }
+    return rust_api.osMajorVersion();
   }
 
-  Future<bool> checkIsAdmin() async {
-    final corePath = appPath.corePath.replaceAll(' ', '\\\\ ');
-    if (system.isWindows) {
-      final result = await windows?.checkService();
-      return result == WindowsHelperServiceStatus.running;
-    } else if (system.isMacOS) {
-      final result = await Process.run('stat', ['-f', '%Su:%Sg %Sp', corePath]);
-      final output = result.stdout.trim();
-      if (output.startsWith('root:admin') && output.contains('rws')) {
-        return true;
-      }
-      return false;
-    } else if (Platform.isLinux) {
-      final result = await Process.run('stat', ['-c', '%U:%G %A', corePath]);
-      final output = result.stdout.trim();
-      if (output.startsWith('root:') && output.contains('rws')) {
-        return true;
-      }
+  Future<AppExitInfo?> lastExitInfo() async {
+    if (!isAndroid) return null;
+    return app?.getLastExitInfo();
+  }
+
+  /// [corePath] is handed to `Process.run` as an argv entry, so it must stay
+  /// verbatim. Shell-quoting or escaping it here reaches `stat` as part of the
+  /// file name and turns every path containing a space into a miss.
+  @visibleForTesting
+  static List<String> statArguments(String corePath, {required bool isMacOS}) {
+    return isMacOS
+        ? ['-f', '%Su:%Sg %Sp', corePath]
+        : ['-c', '%U:%G %A', corePath];
+  }
+
+  /// Execute for others fails it, so an older `+sx` Core is re-authorized.
+  @visibleForTesting
+  static bool isPrivilegedStatOutput(
+    String output, {
+    required String ownerPrefix,
+  }) {
+    final trimmed = output.trim();
+    if (!trimmed.startsWith(ownerPrefix)) {
       return false;
     }
+    final mode = trimmed.split(RegExp(r'\s+')).last;
+    return mode.length >= 10 &&
+        mode[3] == 's' &&
+        mode[9] != 'x' &&
+        mode[9] != 't';
+  }
+
+  @visibleForTesting
+  static String macOSElevationShell(String corePath) {
+    final path = _shellEscape(corePath);
+    return 'chown root:admin $path && chmod 4750 $path';
+  }
+
+  @visibleForTesting
+  static String linuxElevationShell(String corePath) {
+    final path = _shellEscape(corePath);
+    return 'group=\$(id -g "\${PKEXEC_UID:-\$SUDO_UID}") && '
+        'chown "root:\$group" $path && '
+        'chmod 4750 $path';
+  }
+
+  Future<bool> _isInAdminGroup() async {
+    try {
+      final result = await runProcess('id', ['-Gn']);
+      return result.exitCode == 0 &&
+          result.stdout
+              .toString()
+              .trim()
+              .split(RegExp(r'\s+'))
+              .contains('admin');
+    } on ProcessException {
+      return false;
+    }
+  }
+
+  /// A read-only nosuid mount at a path that changes every run: no elevation sticks.
+  bool get isAppImage =>
+      isLinux && Platform.environment.containsKey('APPIMAGE');
+
+  late final bool _hasSystemd = Directory('/run/systemd/system').existsSync();
+
+  bool get hasHelperService =>
+      isWindows || (isLinux && !isAppImage && _hasSystemd);
+
+  Future<bool> checkIsAdmin() async {
+    if (hasHelperService) {
+      return await helperClient.readiness() == HelperReadiness.ready;
+    }
+    if (system.isMacOS) {
+      final result = await runProcess(
+        'stat',
+        statArguments(appPath.corePath, isMacOS: true),
+      );
+      return isPrivilegedStatOutput(
+        result.stdout.toString(),
+        ownerPrefix: 'root:admin',
+      );
+    }
+    if (system.isLinux) {
+      final result = await runProcess(
+        'stat',
+        statArguments(appPath.corePath, isMacOS: false),
+      );
+      return isPrivilegedStatOutput(
+        result.stdout.toString(),
+        ownerPrefix: 'root:',
+      );
+    }
     return true;
+  }
+
+  static const _inheritedAclPermissions =
+      'list,search,add_file,add_subdirectory,delete,delete_child,'
+      'file_inherit,directory_inherit';
+
+  @visibleForTesting
+  static List<String> aclArguments(String homeDirPath, String userName) {
+    return [
+      '-R',
+      '+a',
+      'user:$userName allow $_inheritedAclPermissions',
+      homeDirPath,
+    ];
+  }
+
+  Future<void> grantHomeDirAccess(String homeDirPath) async {
+    if (!isMacOS) {
+      return;
+    }
+    final userName = Platform.environment['USER'];
+    if (userName == null || userName.isEmpty) {
+      return;
+    }
+    try {
+      final result = await runProcess(
+        'chmod',
+        aclArguments(homeDirPath, userName),
+      );
+      if (result.exitCode != 0) {
+        commonPrint.log(
+          'chmod +a exited with ${result.exitCode}: ${result.stderr.toString().trim()}',
+          logLevel: LogLevel.warning,
+        );
+      }
+    } catch (error) {
+      commonPrint.log(
+        'chmod +a failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    }
   }
 
   static String _shellEscape(String value) {
@@ -72,69 +198,63 @@ class System {
     if (system.isAndroid) {
       return AuthorizeCode.error;
     }
+    if (system.isWindows) {
+      return await windows?.registerService() ?? AuthorizeCode.error;
+    }
+    if (hasHelperService) {
+      return await linux?.registerService() ?? AuthorizeCode.error;
+    }
+    if (isAppImage) {
+      commonPrint.log(
+        'TUN cannot be authorized inside an AppImage: '
+        'the bundled Core is on a read-only nosuid mount',
+        logLevel: LogLevel.error,
+      );
+      return AuthorizeCode.error;
+    }
     final isAdmin = await checkIsAdmin();
     if (isAdmin) {
       return AuthorizeCode.none;
     }
 
-    if (system.isWindows) {
-      final result = await windows?.registerService();
-      if (result == true) {
-        return AuthorizeCode.success;
-      }
-      return AuthorizeCode.error;
-    }
-
     if (system.isMacOS) {
-      final escapedPath = _shellEscape(appPath.corePath);
-      final shell = 'chown root:admin $escapedPath && chmod +sx $escapedPath';
+      if (!await _isInAdminGroup()) {
+        commonPrint.log(
+          'TUN needs an administrator account: only the admin group may run '
+          'the elevated Core',
+          logLevel: LogLevel.error,
+        );
+        return AuthorizeCode.error;
+      }
+      final shell = macOSElevationShell(appPath.corePath);
       final arguments = [
         '-e',
         'do shell script "$shell" with administrator privileges',
       ];
-      final result = await Process.run('osascript', arguments);
+      final result = await runProcess('osascript', arguments);
       if (result.exitCode != 0) {
         return AuthorizeCode.error;
       }
       return AuthorizeCode.success;
-    } else if (Platform.isLinux) {
-      final shell = Platform.environment['SHELL'] ?? 'bash';
-      final password = await globalState.showCommonDialog<String>(
-        child: InputDialog(
-          obscureText: true,
-          title: currentAppLocalizations.pleaseInputAdminPassword,
-          value: '',
-        ),
-      );
-      if (password == null || password.isEmpty) {
-        return AuthorizeCode.error;
-      }
-      final escapedPassword = _shellEscape(password);
-      final escapedCorePath = _shellEscape(appPath.corePath);
-      final arguments = [
+    } else if (system.isLinux) {
+      final elevated = await linuxElevation.elevate([
+        '/bin/sh',
         '-c',
-        'echo $escapedPassword | sudo -S chown root:root $escapedCorePath && echo $escapedPassword | sudo -S chmod +sx $escapedCorePath',
-      ];
-      final result = await Process.run(shell, arguments);
-      if (result.exitCode != 0) {
-        return AuthorizeCode.error;
-      }
-      return AuthorizeCode.success;
+        linuxElevationShell(appPath.corePath),
+      ]);
+      return elevated ? AuthorizeCode.success : AuthorizeCode.error;
     }
     return AuthorizeCode.error;
   }
 
   Future<void> back() async {
     await app?.moveTaskToBack();
-    await window?.hide();
   }
 
   Future<void> exit() async {
     if (system.isAndroid) {
       await SystemNavigator.pop();
     }
-    await window?.close();
-    window?.forceExit();
   }
 }
 
@@ -142,6 +262,8 @@ final system = System();
 
 class Windows {
   static Windows? _instance;
+  static const _swHide = 0;
+  static const _swShowNormal = 1;
   late DynamicLibrary _shell32;
 
   Windows._internal() {
@@ -153,7 +275,7 @@ class Windows {
     return _instance!;
   }
 
-  bool runas(String command, String arguments) {
+  bool runas(String command, String arguments, {bool showWindow = true}) {
     final commandPtr = command.toNativeUtf16();
     final argumentsPtr = arguments.toNativeUtf16();
     final operationPtr = 'runas'.toNativeUtf16();
@@ -184,7 +306,7 @@ class Windows {
       commandPtr,
       argumentsPtr,
       nullptr,
-      1,
+      showWindow ? _swShowNormal : _swHide,
     );
 
     calloc.free(commandPtr);
@@ -202,143 +324,141 @@ class Windows {
     return true;
   }
 
-  // Future<void> _killProcess(int port) async {
-  //   final result = await Process.run('netstat', ['-ano']);
-  //   final lines = result.stdout.toString().trim().split('\n');
-  //   for (final line in lines) {
-  //     if (!line.contains(':$port') || !line.contains('LISTENING')) {
-  //       continue;
-  //     }
-  //     final parts = line.trim().split(RegExp(r'\s+'));
-  //     final pid = int.tryParse(parts.last);
-  //     if (pid != null) {
-  //      await Process.run('taskkill', ['/PID', pid.toString(), '/F']);
-  //     }
-  //   }
-  // }
+  /// The installer may be another administrator, so this process names the owner.
+  @visibleForTesting
+  static String installArguments(int ownerPid) =>
+      'install --owner-pid $ownerPid';
 
-  Future<WindowsHelperServiceStatus> checkService() async {
-    // final qcResult = await Process.run('sc', ['qc', appHelperService]);
-    // final qcOutput = qcResult.stdout.toString();
-    // if (qcResult.exitCode != 0 || !qcOutput.contains(appPath.helperPath)) {
-    //   return WindowsHelperServiceStatus.none;
-    // }
-    final result = await Process.run('sc', ['query', appHelperService]);
-    if (result.exitCode != 0) {
-      return WindowsHelperServiceStatus.none;
-    }
-    final output = result.stdout.toString();
-    if (output.contains('RUNNING') && await request.pingHelper()) {
-      return WindowsHelperServiceStatus.running;
-    }
-    return WindowsHelperServiceStatus.presence;
-  }
-
-  Future<bool> registerService() async {
-    final status = await checkService();
-
-    if (status == WindowsHelperServiceStatus.running) {
-      return true;
-    }
-
-    final command = [
-      '/c',
-      if (status == WindowsHelperServiceStatus.presence) ...[
-        'taskkill',
-        '/F',
-        '/IM',
-        '$appHelperService.exe'
-            ' & '
-            'sc',
-        'delete',
-        appHelperService,
-        '&',
-      ],
-      'sc',
-      'create',
-      appHelperService,
-      'binPath= "${appPath.helperPath}"',
-      'start= auto',
-      '&&',
-      'sc',
-      'start',
-      appHelperService,
-    ].join(' ');
-
-    final res = runas('cmd.exe', command);
-
-    await Future.delayed(const Duration(milliseconds: 300));
-    final retryStatus = await retry(
-      task: checkService,
-      maxAttempts: 5,
-      retryIf: (status) => status != WindowsHelperServiceStatus.running,
-      delay: const Duration(seconds: 1),
+  Future<AuthorizeCode> registerService() {
+    return registerHelperService(
+      () async =>
+          runas(appPath.helperPath, installArguments(pid), showWindow: false),
     );
-    return res && retryStatus == WindowsHelperServiceStatus.running;
+  }
+}
+
+typedef ElevatedHelperInstaller = Future<bool> Function();
+
+@visibleForTesting
+Future<AuthorizeCode> registerHelperService(
+  ElevatedHelperInstaller install,
+) async {
+  final readiness = await helperClient.readiness();
+  switch (readiness) {
+    case HelperReadiness.ready:
+      commonPrint.log('helper service is ready');
+      return AuthorizeCode.none;
+    case HelperReadiness.manifestMissing:
+      commonPrint.log(
+        'Core manifest is missing or invalid; Helper service unavailable, '
+        'falling back to direct Core',
+        logLevel: LogLevel.warning,
+      );
+      dialogs.showBanner(
+        currentAppLocalizations.helperCorruptTip,
+        level: BannerLevel.error,
+      );
+      return AuthorizeCode.error;
+    case HelperReadiness.notReady:
+      break;
   }
 
-  Future<bool> registerTask(String appName) async {
-    final taskXml =
-        '''
-<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <Principals>
-    <Principal id="Author">
-      <LogonType>InteractiveToken</LogonType>
-      <RunLevel>HighestAvailable</RunLevel>
-    </Principal>
-  </Principals>
-  <Triggers>
-    <LogonTrigger/>
-  </Triggers>
-  <Settings>
-    <MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <AllowHardTerminate>false</AllowHardTerminate>
-    <StartWhenAvailable>false</StartWhenAvailable>
-    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>
-    <IdleSettings>
-      <StopOnIdleEnd>false</StopOnIdleEnd>
-      <RestartOnIdle>false</RestartOnIdle>
-    </IdleSettings>
-    <AllowStartOnDemand>true</AllowStartOnDemand>
-    <Enabled>true</Enabled>
-    <Hidden>false</Hidden>
-    <RunOnlyIfIdle>false</RunOnlyIfIdle>
-    <WakeToRun>false</WakeToRun>
-    <ExecutionTimeLimit>PT72H</ExecutionTimeLimit>
-    <Priority>7</Priority>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>"${Platform.resolvedExecutable}"</Command>
-    </Exec>
-  </Actions>
-</Task>''';
-    final taskPath = join(await appPath.tempPath, 'task.xml');
-    await File(taskPath).create(recursive: true);
-    await File(
-      taskPath,
-    ).writeAsBytes(taskXml.encodeUtf16LeWithBom, flush: true);
-    final commandLine = [
-      '/Create',
-      '/TN',
-      appName,
-      '/XML',
-      '%s',
-      '/F',
-    ].join(' ');
-    return runas('schtasks', commandLine.replaceFirst('%s', taskPath));
+  commonPrint.log(
+    'helper service is unavailable, requesting elevated installation',
+    logLevel: LogLevel.warning,
+  );
+  if (!await install()) {
+    commonPrint.log(
+      'failed to launch elevated helper installation',
+      logLevel: LogLevel.error,
+    );
+    return AuthorizeCode.error;
+  }
+
+  final isRunning = await _waitForHelperService();
+  commonPrint.log(
+    isRunning
+        ? 'helper service installation completed'
+        : 'helper service did not become ready after installation',
+    logLevel: isRunning ? LogLevel.info : LogLevel.error,
+  );
+  return isRunning ? AuthorizeCode.success : AuthorizeCode.error;
+}
+
+Future<bool> _waitForHelperService({
+  Duration timeout = const Duration(seconds: 6),
+}) async {
+  const interval = Duration(seconds: 1);
+  final stopwatch = Stopwatch()..start();
+  while (true) {
+    final remaining = timeout - stopwatch.elapsed;
+    if (remaining <= Duration.zero) return false;
+    final isRunning =
+        await helperClient.readiness(timeout: remaining, logFailure: false) ==
+        HelperReadiness.ready;
+    if (isRunning) return true;
+    final delay = timeout - stopwatch.elapsed;
+    if (delay <= Duration.zero) return false;
+    await Future.delayed(delay < interval ? delay : interval);
   }
 }
 
 final windows = system.isWindows ? Windows() : null;
 
-class MacOS {
+class Linux {
+  static Linux? _instance;
+
+  Linux._internal();
+
+  factory Linux() {
+    _instance ??= Linux._internal();
+    return _instance!;
+  }
+
+  /// An autostarted session can beat systemd to starting the installed Helper.
+  Future<AuthorizeCode> registerService() async {
+    if (await _isHelperStillStarting()) {
+      commonPrint.log(
+        'waiting for the helper service to start with the system',
+      );
+      if (await _waitForHelperService(timeout: const Duration(seconds: 30))) {
+        commonPrint.log('helper service started with the system');
+        return AuthorizeCode.success;
+      }
+    }
+    return registerHelperService(installService);
+  }
+
+  Future<bool> _isHelperStillStarting() async {
+    if (!File(helperUnitPath).existsSync() ||
+        FileSystemEntity.typeSync(helperSocketPath) !=
+            FileSystemEntityType.notFound) {
+      return false;
+    }
+    try {
+      final result = await Process.run('systemctl', ['is-system-running']);
+      final state = result.stdout.toString().trim();
+      return state == 'starting' || state == 'initializing';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// pkexec and sudo both name the requesting user to the installer, which is
+  /// where the unit takes the account it grants the Helper socket to.
+  @visibleForTesting
+  Future<bool> installService() {
+    return linuxElevation.elevate([appPath.helperPath, 'install']);
+  }
+}
+
+final linux = system.isLinux && system.hasHelperService ? Linux() : null;
+
+class MacOS implements SystemDnsPort {
   static MacOS? _instance;
 
-  List<String>? originDns;
+  @visibleForTesting
+  ProcessRunner runProcess = Process.run;
 
   MacOS._internal();
 
@@ -347,88 +467,36 @@ class MacOS {
     return _instance!;
   }
 
-  Future<String?> get defaultServiceName async {
-    final result = await Process.run('route', ['-n', 'get', 'default']);
-    final output = result.stdout.toString();
-    final deviceLine = output
-        .split('\n')
-        .firstWhere((s) => s.contains('interface:'), orElse: () => '');
-    final lineSplits = deviceLine.trim().split(' ');
-    if (lineSplits.length != 2) {
-      return null;
-    }
-    final device = lineSplits[1];
-    final serviceResult = await Process.run('networksetup', [
-      '-listnetworkserviceorder',
-    ]);
-    final serviceResultOutput = serviceResult.stdout.toString();
-    final currentService = serviceResultOutput
-        .split('\n\n')
-        .firstWhere((s) => s.contains('Device: $device'), orElse: () => '');
-    if (currentService.isEmpty) {
-      return null;
-    }
-    final currentServiceNameLine = currentService
-        .split('\n')
-        .firstWhere(
-          (line) => RegExp(r'^\(\d+\).*').hasMatch(line),
-          orElse: () => '',
-        );
-    final currentServiceNameLineSplits = currentServiceNameLine.trim().split(
-      ' ',
-    );
-    if (currentServiceNameLineSplits.length < 2) {
-      return null;
-    }
-    return currentServiceNameLineSplits[1];
-  }
-
-  Future<List<String>?> get systemDns async {
-    final deviceServiceName = await defaultServiceName;
-    if (deviceServiceName == null) {
-      return null;
-    }
-    final result = await Process.run('networksetup', [
-      '-getdnsservers',
-      deviceServiceName,
-    ]);
-    final output = result.stdout.toString().trim();
-    if (output.startsWith("There aren't any DNS Servers set on")) {
-      originDns = [];
-    } else {
-      originDns = output.split('\n');
-    }
-    return originDns;
-  }
-
-  Future<void> updateDns(bool restore) async {
-    final serviceName = await defaultServiceName;
-    if (serviceName == null) {
-      return;
-    }
-    List<String>? nextDns;
-    if (restore) {
-      nextDns = originDns;
-    } else {
-      final originDns = await systemDns;
-      if (originDns == null) {
-        return;
-      }
-      const needAddDns = '223.5.5.5';
-      if (originDns.contains(needAddDns)) {
-        return;
-      }
-      nextDns = List.from(originDns)..add(needAddDns);
-    }
-    if (nextDns == null) {
-      return;
-    }
-    await Process.run('networksetup', [
+  @override
+  Future<bool> writeDnsServers(String service, List<String> servers) async {
+    final result = await _run('networksetup', [
       '-setdnsservers',
-      serviceName,
-      if (nextDns.isNotEmpty) ...nextDns,
-      if (nextDns.isEmpty) 'Empty',
+      service,
+      if (servers.isEmpty) 'Empty',
+      if (servers.isNotEmpty) ...servers,
     ]);
+    return result != null;
+  }
+
+  Future<ProcessResult?> _run(String executable, List<String> arguments) async {
+    final label = '$executable ${arguments.first}';
+    try {
+      final result = await runProcess(executable, arguments);
+      if (result.exitCode != 0) {
+        commonPrint.log(
+          '$label exited with ${result.exitCode}: ${result.stderr.toString().trim()}',
+          logLevel: LogLevel.error,
+        );
+        return null;
+      }
+      return result;
+    } catch (error) {
+      commonPrint.log(
+        '$label failed: ${compactError(error)}',
+        logLevel: LogLevel.error,
+      );
+      return null;
+    }
   }
 }
 

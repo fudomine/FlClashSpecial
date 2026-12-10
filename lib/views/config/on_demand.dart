@@ -1,17 +1,23 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
-import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
-import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/profiles/overwrite/custom/widgets.dart';
+import 'package:fl_clash/plugins/wifi_ssid.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/ui/icons/icons.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:wifi_ssid/wifi_ssid.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 class OnDemandView extends ConsumerStatefulWidget {
-  const OnDemandView({super.key});
+  const OnDemandView({super.key, this.isAndroid, this.isMacOS, this.isWindows});
+
+  final bool? isAndroid;
+  final bool? isMacOS;
+  final bool? isWindows;
 
   @override
   ConsumerState createState() => _OnDemandViewState();
@@ -19,24 +25,52 @@ class OnDemandView extends ConsumerStatefulWidget {
 
 class _OnDemandViewState extends ConsumerState<OnDemandView>
     with UniqueKeyStateMixin {
+  static const _authorizeButtonPadding = 12.0;
+  static const _minAuthorizeButtonWidth = 80.0;
+
+  bool get _isAndroid => widget.isAndroid ?? system.isAndroid;
+
+  bool get _isMacOS => widget.isMacOS ?? system.isMacOS;
+
+  bool get _isWindows => widget.isWindows ?? system.isWindows;
+
+  bool get _needsLocationPermission => _isAndroid || _isMacOS || _isWindows;
+
   void _handlePermanentlyDeniedLocationPermission() {
-    if (system.isMacOS) {
+    if (_isMacOS) {
       final appLocalizations = context.appLocalizations;
-      globalState.showMessage(
+      dialogs.showAlert(
         title: appLocalizations.locationPermissionRequired,
-        cancelable: false,
         message: TextSpan(
-          style: context.textTheme.bodyMedium,
+          style: AppTextStyle.subheadline.of(context),
           text: appLocalizations.locationPermissionGuide(appName),
         ),
       );
-    } else if (system.isAndroid) {
+    } else if (_isAndroid) {
       app?.openAppSettings();
+    } else if (_isWindows) {
+      unawaited(_promptLocationSettings());
+    }
+  }
+
+  Future<void> _promptLocationSettings() async {
+    final appLocalizations = context.appLocalizations;
+    final needGo = await dialogs.showMessage(
+      title: appLocalizations.locationPermissionRequired,
+      message: TextSpan(text: appLocalizations.locationPermissionDeniedMessage),
+      confirmText: appLocalizations.go,
+    );
+    if (needGo != true) {
+      return;
+    }
+    if (_isWindows) {
+      unawaited(launchUrl(Uri.parse('ms-settings:privacy-location')));
+    } else {
+      unawaited(app?.openAppSettings());
     }
   }
 
   Future<void> _handleRequestLocationPermission() async {
-    final appLocalizations = context.appLocalizations;
     final permission = ref.read(locationPermissionsProvider);
     if (permission == WifiSsidPermission.granted) {
       return;
@@ -45,36 +79,38 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
       _handlePermanentlyDeniedLocationPermission();
       return;
     }
-    final res = await wifiSsidManager.requestPermission();
-    globalState.container.read(locationPermissionsProvider.notifier).value =
-        res;
-    if (!mounted && res != WifiSsidPermission.permanentlyDenied) {
+    final WifiSsidPermission? res;
+    try {
+      res = await ref.read(locationPermissionsProvider.notifier).request();
+    } on PlatformException catch (e) {
+      commonPrint.log('requestPermission error $e', logLevel: LogLevel.warning);
       return;
     }
-    final needGo = await globalState.showMessage(
-      title: appLocalizations.locationPermissionRequired,
-      message: TextSpan(text: appLocalizations.locationPermissionDeniedMessage),
-      confirmText: appLocalizations.go,
-    );
-    if (needGo != true) {
+    if (res == null || !mounted) {
       return;
     }
-    app?.openAppSettings();
+    switch (res) {
+      case WifiSsidPermission.granted:
+        return;
+      case WifiSsidPermission.permanentlyDenied:
+        _handlePermanentlyDeniedLocationPermission();
+        return;
+      case WifiSsidPermission.denied:
+        await _promptLocationSettings();
+    }
   }
 
-  void _handleOpenBatteryOptimizationSettings() {
-    final isDisabled = ref.read(batteryOptimizationDisableProvider);
-    if (isDisabled) {
+  void _handleRequestIgnoreBatteryOptimization() {
+    if (ref.read(batteryOptimizationIgnoredProvider).value == true) {
       return;
     }
-    permissions.needWaitingBatteryOptimizationSettings = true;
-    app?.openBatteryOptimizationSettings();
+    unawaited(ref.read(batteryOptimizationIgnoredProvider.notifier).request());
   }
 
   Future<void> _handleAddOrUpdate([String? ssid]) async {
     final ssids = ref.read(excludeSSIDsProvider);
     final appLocalizations = context.appLocalizations;
-    final newSSID = await globalState.showCommonDialog<String>(
+    final newSSID = await dialogs.showCommonDialog<String>(
       child: InputDialog(
         title: ssid == null
             ? appLocalizations.addSsid
@@ -95,7 +131,7 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     if (newSSID == null || ssid == newSSID) {
       return;
     }
-    globalState.container.read(excludeSSIDsProvider.notifier).update((state) {
+    ref.read(excludeSSIDsProvider.notifier).update((state) {
       final newSSIDS = state.toSet();
       if (ssid != null) {
         newSSIDS.remove(ssid);
@@ -105,14 +141,8 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
   }
 
   void _handleReorder(int oldIndex, newIndex) {
-    globalState.container.read(excludeSSIDsProvider.notifier).update((value) {
-      final nextItems = List<String>.from(value);
-      if (oldIndex < newIndex) {
-        newIndex -= 1;
-      }
-      final item = nextItems.removeAt(oldIndex);
-      nextItems.insert(newIndex, item);
-      return nextItems;
+    ref.read(excludeSSIDsProvider.notifier).update((value) {
+      return value.copyAndReorder(oldIndex, newIndex);
     });
   }
 
@@ -124,16 +154,15 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     required bool isEditing,
   }) {
     final position = ItemPosition.get(index, length);
-    return ReorderableDelayedDragStartListener(
+    return ReorderDragStartListener(
       key: ValueKey(ssid),
       index: index,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        padding: context.listInsets.page(),
         child: ItemPositionProvider(
           position: position,
           child: SelectedDecorationListItem(
             isEditing: isEditing,
-            minVerticalPadding: 8,
             title: TooltipText(
               text: Text(ssid, maxLines: 2, overflow: TextOverflow.ellipsis),
             ),
@@ -162,9 +191,7 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
 
   void _handleDelete() {
     final selectedItems = ref.read(itemsProvider(key));
-    globalState.container.read(excludeSSIDsProvider.notifier).update((
-      excludeSSIDs,
-    ) {
+    ref.read(excludeSSIDsProvider.notifier).update((excludeSSIDs) {
       return excludeSSIDs
           .where((item) => !selectedItems.contains(item))
           .toList();
@@ -172,190 +199,210 @@ class _OnDemandViewState extends ConsumerState<OnDemandView>
     ref.read(itemsProvider(key).notifier).value = {};
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildAuthorizeButton({
+    required bool authorized,
+    required VoidCallback onPressed,
+  }) {
     final appLocalizations = context.appLocalizations;
-    final isLoading = ref.watch(
-      loadingProvider(LoadingTag.batteryOptimization),
+    return MinFilledButtonTheme(
+      child: ElasticButton(
+        child: FilledButton(
+          style: ButtonStyle.from(
+            backgroundColor: authorized
+                ? null
+                : context.colorScheme.errorContainer,
+            foregroundColor: authorized
+                ? null
+                : context.colorScheme.onErrorContainer,
+            padding: const EdgeInsets.symmetric(
+              horizontal: _authorizeButtonPadding,
+            ),
+            minimumSize: const Size(_minAuthorizeButtonWidth, 40),
+          ),
+          onPressed: onPressed,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              ExcludeSemantics(
+                child: Opacity(
+                  opacity: 0,
+                  child: Text(
+                    authorized
+                        ? appLocalizations.tapToAuthorize
+                        : appLocalizations.authorized,
+                  ),
+                ),
+              ),
+              Text(
+                authorized
+                    ? appLocalizations.authorized
+                    : appLocalizations.tapToAuthorize,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
-    final batteryOptimizationDisable = ref.watch(
-      batteryOptimizationDisableProvider,
+  }
+
+  Widget _buildPrerequisiteItem({
+    required String title,
+    required Widget action,
+  }) {
+    return DecorationListItem(title: TooltipLabel(title), trailing: action);
+  }
+
+  Widget _buildBatteryOptimizationItem() {
+    final appLocalizations = context.appLocalizations;
+    final ignored = ref.watch(batteryOptimizationIgnoredProvider);
+    final isLoading = ignored.isLoading;
+    return _buildPrerequisiteItem(
+      title: appLocalizations.ignoreBatteryOptimization,
+      action: Stack(
+        alignment: Alignment.centerRight,
+        children: [
+          Visibility(
+            visible: !isLoading,
+            maintainSize: true,
+            maintainAnimation: true,
+            maintainState: true,
+            child: _buildAuthorizeButton(
+              authorized: ignored.value ?? false,
+              onPressed: _handleRequestIgnoreBatteryOptimization,
+            ),
+          ),
+          if (isLoading) const ActivityIndicator(size: 24),
+        ],
+      ),
     );
-    final excludeSSIDs = ref.watch(excludeSSIDsProvider);
-    final locationPermissionsGranted = ref.watch(
+  }
+
+  Widget _buildLocationPermissionItem() {
+    final appLocalizations = context.appLocalizations;
+    final granted = ref.watch(
       locationPermissionsProvider.select(
         (state) => state == WifiSsidPermission.granted,
       ),
     );
+    return _buildPrerequisiteItem(
+      title: appLocalizations.locationPermission,
+      action: _buildAuthorizeButton(
+        authorized: granted,
+        onPressed: _handleRequestLocationPermission,
+      ),
+    );
+  }
+
+  Widget _buildPrerequisites() {
+    final appLocalizations = context.appLocalizations;
+    return generateSection(
+      title: appLocalizations.prerequisites,
+      items: [
+        if (_isAndroid) _buildBatteryOptimizationItem(),
+        if (_needsLocationPermission) _buildLocationPermissionItem(),
+      ],
+      footer: _needsLocationPermission
+          ? appLocalizations.locationPermissionDesc
+          : null,
+    );
+  }
+
+  Widget _buildExcludeSsidsHeader() {
+    final appLocalizations = context.appLocalizations;
+    final hasSelection = ref.watch(itemsProvider(key)).isNotEmpty;
+    return ListHeader(
+      title: appLocalizations.excludeSsids,
+      actions: [
+        if (hasSelection) ...[
+          IconButtonData(
+            glyph: AppGlyphs.delete,
+            tooltip: appLocalizations.delete,
+            onPressed: _handleDelete,
+          ),
+          IconButtonData(
+            glyph: AppGlyphs.selectAll,
+            tooltip: appLocalizations.selectAll,
+            onPressed: _handleSelectAll,
+          ),
+        ] else
+          IconButtonData(
+            glyph: AppGlyphs.addCircle,
+            tooltip: appLocalizations.add,
+            onPressed: _handleAddOrUpdate,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildExcludeSsidsList(
+    List<String> excludeSSIDs,
+    Set<dynamic> selectedItems,
+  ) {
+    if (excludeSSIDs.isEmpty) {
+      return SliverPadding(
+        padding: context.listInsets.page().copyWith(top: 12),
+        sliver: SliverToBoxAdapter(
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 0, vertical: 48),
+            child: NullStatus(
+              label: context.appLocalizations.ssidsEmpty,
+              illustration: NullStatusIllustration.wifi,
+            ),
+          ),
+        ),
+      );
+    }
+    Widget itemAt(int index) => _buildItem(
+      isEditing: selectedItems.isNotEmpty,
+      ssid: excludeSSIDs[index],
+      index: index,
+      isSelected: selectedItems.contains(excludeSSIDs[index]),
+      length: excludeSSIDs.length,
+    );
+    return SliverPadding(
+      padding: const EdgeInsets.only(top: 12),
+      sliver: SliverPrismReorderableList(
+        itemBuilder: (_, index) => itemAt(index),
+        proxyDecorator: (child, index, animation) =>
+            commonProxyDecorator(itemAt(index), index, animation),
+        itemCount: excludeSSIDs.length,
+        onReorderItem: _handleReorder,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final excludeSSIDs = ref.watch(excludeSSIDsProvider);
     final selectedItems = ref.watch(itemsProvider(key));
-    return CommonScaffold(
+    return Scaffold(
       body: CustomScrollView(
         slivers: [
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverToBoxAdapter(
-              child: generateSectionV3(
-                title: appLocalizations.prerequisites,
-                items: [
-                  if (system.isAndroid)
-                    DecorationListItem(
-                      minVerticalPadding: 8,
-                      title: Text(appLocalizations.ignoreBatteryOptimization),
-                      subtitle: Text(appLocalizations.batteryOptimizationDesc),
-                      trailing: isLoading
-                          ? const SizedBox(
-                              width: 100,
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  SizedBox.square(
-                                    dimension: 32,
-                                    child: CommonCircleLoading(),
-                                  ),
-                                ],
-                              ),
-                            )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: 8,
-                              children: [
-                                InfoMessageButton(
-                                  message: appLocalizations
-                                      .batteryOptimizationStatusTip,
-                                ),
-                                CommonMinFilledButtonTheme(
-                                  child: FilledButton(
-                                    style: FilledButton.styleFrom(
-                                      backgroundColor:
-                                          batteryOptimizationDisable
-                                          ? null
-                                          : context.colorScheme.error,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 12,
-                                      ),
-                                      minimumSize: const Size(80, 40),
-                                    ),
-                                    onPressed:
-                                        _handleOpenBatteryOptimizationSettings,
-                                    child: Text(
-                                      batteryOptimizationDisable
-                                          ? appLocalizations.authorized
-                                          : appLocalizations.tapToAuthorize,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-                  if (system.isAndroid || system.isMacOS)
-                    DecorationListItem(
-                      minVerticalPadding: 8,
-                      title: Text(appLocalizations.locationPermission),
-                      subtitle: Text(appLocalizations.locationPermissionDesc),
-                      trailing: CommonMinFilledButtonTheme(
-                        child: FilledButton(
-                          style: FilledButton.styleFrom(
-                            backgroundColor: locationPermissionsGranted
-                                ? null
-                                : context.colorScheme.error,
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            minimumSize: const Size(80, 40),
-                          ),
-                          onPressed: _handleRequestLocationPermission,
-                          child: Text(
-                            locationPermissionsGranted
-                                ? appLocalizations.authorized
-                                : appLocalizations.tapToAuthorize,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
+            padding: context.listInsets.page().copyWith(
+              top: context.sectionsTopPadding,
             ),
+            sliver: SliverToBoxAdapter(child: _buildPrerequisites()),
           ),
           SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
+            padding: context.listInsets.page(),
+            sliver: SliverToBoxAdapter(child: _buildExcludeSsidsHeader()),
+          ),
+          _buildExcludeSsidsList(excludeSSIDs, selectedItems),
+          SliverPadding(
+            padding: context.listInsets.page().copyWith(
+              bottom: 16 + context.bottomInset,
+            ),
             sliver: SliverToBoxAdapter(
-              child: ListHeader(
-                title: appLocalizations.excludeSsids,
-                subTitle: appLocalizations.excludeSsidsDesc,
-                actions: [
-                  const SizedBox(width: 8),
-                  if (selectedItems.isNotEmpty)
-                    CommonMinIconButtonTheme(
-                      child: IconButton.filledTonal(
-                        onPressed: _handleDelete,
-                        icon: const Icon(Icons.delete),
-                      ),
-                    ),
-                  const SizedBox(width: 2),
-                  CommonMinFilledButtonTheme(
-                    child: selectedItems.isNotEmpty
-                        ? FilledButton(
-                            onPressed: _handleSelectAll,
-                            child: Text(appLocalizations.selectAll),
-                          )
-                        : FilledButton.tonal(
-                            onPressed: _handleAddOrUpdate,
-                            child: Text(appLocalizations.add),
-                          ),
-                  ),
-                ],
+              child: ListFooter(
+                text: context.appLocalizations.excludeSsidsDesc,
+                last: true,
               ),
             ),
           ),
-          if (excludeSSIDs.isEmpty)
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 16,
-              ).copyWith(top: 12),
-              sliver: SliverToBoxAdapter(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 0,
-                    vertical: 48,
-                  ),
-                  child: NullStatus(label: appLocalizations.ssidsEmpty),
-                ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.only(top: 12),
-              sliver: SliverReorderableList(
-                itemBuilder: (_, index) {
-                  final ssid = excludeSSIDs[index];
-                  return _buildItem(
-                    isEditing: selectedItems.isNotEmpty,
-                    ssid: ssid,
-                    index: index,
-                    isSelected: selectedItems.contains(ssid),
-                    length: excludeSSIDs.length,
-                  );
-                },
-                proxyDecorator: (child, index, animation) {
-                  final ssid = excludeSSIDs[index];
-                  return commonProxyDecorator(
-                    _buildItem(
-                      isEditing: selectedItems.isNotEmpty,
-                      ssid: ssid,
-                      index: index,
-                      isSelected: selectedItems.contains(ssid),
-                      length: excludeSSIDs.length,
-                    ),
-                    index,
-                    animation,
-                  );
-                },
-                itemCount: excludeSSIDs.length,
-                onReorder: _handleReorder,
-              ),
-            ),
         ],
       ),
-      title: appLocalizations.onDemand,
+      title: context.appLocalizations.onDemand,
     );
   }
 }

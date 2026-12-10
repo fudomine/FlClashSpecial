@@ -1,9 +1,11 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/app_localizations.dart';
-import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/tile.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class TileManager extends ConsumerStatefulWidget {
@@ -25,22 +27,12 @@ class _TileContainerState extends ConsumerState<TileManager> with TileListener {
 
   @override
   Future<void> onStart() async {
-    if (isStart && coreController.isCompleted) {
+    if (isStart && ref.read(coreStatusProvider) == CoreStatus.connected) {
       return;
     }
-    ref.read(setupActionProvider.notifier).updateStatus(true);
-    app?.tip(currentAppLocalizations.startVpn);
+    unawaited(ref.read(setupActionProvider.notifier).setRunning(true));
+    unawaited(app?.tip(currentAppLocalizations.startVpn));
     super.onStart();
-  }
-
-  @override
-  Future<void> onStop() async {
-    if (!isStart) {
-      return;
-    }
-    ref.read(setupActionProvider.notifier).updateStatus(false);
-    app?.tip(currentAppLocalizations.stopVpn);
-    super.onStop();
   }
 
   @override
