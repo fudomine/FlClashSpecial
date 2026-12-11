@@ -364,6 +364,15 @@ jobs:
           if [[ "$requested" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-pre\.[0-9]+(\+[0-9]+)?)?$ ]]; then
             version="$requested"
           fi
+          base_version="${version%%+*}"
+          build_number="$(date -u +%Y%m%d%H)"
+          if [[ "$version" == *+* ]]; then
+            existing_build_number="${version##*+}"
+            if [[ "$existing_build_number" =~ ^[0-9]+$ && "$existing_build_number" -gt "$build_number" ]]; then
+              build_number="$existing_build_number"
+            fi
+          fi
+          version="${base_version}+${build_number}"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Manual build uses $version"
 
