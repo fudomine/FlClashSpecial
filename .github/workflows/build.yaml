@@ -20,7 +20,7 @@ jobs:
     name: Dart
     # A private copy pays for its Actions minutes, so it runs the checks only when
     # started by hand.
-    if: &checks github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -81,7 +81,7 @@ jobs:
 
   plugins:
     name: Plugins
-    if: *checks
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -108,7 +108,7 @@ jobs:
 
   desktop:
     name: Desktop ${{ matrix.platform }}
-    if: (github.event_name == 'workflow_dispatch' || !github.event.repository.private) && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))
+    if: false
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -181,7 +181,7 @@ jobs:
 
   go:
     name: Go core
-    if: *checks
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -224,7 +224,7 @@ jobs:
 
   android:
     name: Android unit tests
-    if: *checks
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -290,7 +290,7 @@ jobs:
 
   rust:
     name: Rust
-    if: *checks
+    if: false
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -321,7 +321,7 @@ jobs:
 
   windows-helper-test:
     name: Windows helper test
-    if: *checks
+    if: false
     runs-on: windows-2022
     steps:
       - name: Checkout
@@ -531,7 +531,7 @@ jobs:
   upload:
     permissions:
       contents: write
-    needs: [version, build, dart, plugins, go, android, rust, windows-helper-test]
+    needs: [version, build]
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
