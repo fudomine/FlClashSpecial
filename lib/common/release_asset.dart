@@ -100,7 +100,6 @@ SelfUpdateAsset? selfUpdateAssetFor(Abi abi, {required bool replaceable}) {
     Abi.androidArm64 => apk(ReleaseArch.arm64),
     Abi.androidArm => apk(ReleaseArch.armv7),
     Abi.androidX64 => apk(ReleaseArch.amd64),
-    Abi.windowsX64 when replaceable => setup(ReleaseArch.amd64),
     Abi.macosArm64 when replaceable => dmg(ReleaseArch.arm64),
     Abi.macosX64 when replaceable => dmg(ReleaseArch.amd64),
     _ => null,

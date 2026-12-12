@@ -39,8 +39,8 @@ String pubspecDescriptionOf(String root) {
 
 typedef ResolvedVersion = ({String version, String commit, String? tag});
 
-/// A tagged commit releases as its tag; any other build is a nightly of the
-/// pubspec version, dated by its commit so a rebuild keeps the same name.
+/// A tagged commit releases as its tag; an untagged build uses the pubspec's
+/// base version.
 Future<ResolvedVersion> resolveVersion(String root, {String? tag}) async {
   final commit = await capture('git', [
     'rev-parse',
@@ -58,19 +58,9 @@ Future<ResolvedVersion> resolveVersion(String root, {String? tag}) async {
     }
     return (version: version, commit: commit, tag: tag);
   }
-  final seconds = await capture('git', [
-    'show',
-    '-s',
-    '--format=%ct',
-    'HEAD',
-  ], workingDirectory: root);
-  final date = DateTime.fromMillisecondsSinceEpoch(
-    int.parse(seconds) * 1000,
-    isUtc: true,
-  );
   final base = pubspecVersionOf(root).split('+').first;
   return (
-    version: nightlyReleaseVersion(line, base, date, commit),
+    version: base,
     commit: commit,
     tag: null,
   );
