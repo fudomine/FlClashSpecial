@@ -8,7 +8,7 @@ on:
         required: false
         default: 'manual-latest'
 env:
-  IS_STABLE: false
+  IS_STABLE: true
   # See CI Caches in .agents/commands.md.
   BRANCH_CACHE: ${{ !startsWith(github.ref, 'refs/tags/') }}
   FLUTTER_VERSION: '3.50.1'
@@ -571,5 +571,5 @@ jobs:
           tag_name: ${{ inputs.build-tag }}
           files: ./dist/*
           body_path: './release.md'
-          prerelease: ${{ inputs.build-tag == 'manual-latest' || contains(inputs.build-tag, '-') }}
-          make_latest: ${{ inputs.build-tag != 'manual-latest' && !contains(inputs.build-tag, '-') }}
+          prerelease: ${{ env.IS_STABLE != 'true' || (inputs.build-tag != 'manual-latest' && contains(inputs.build-tag, '-')) }}
+          make_latest: ${{ env.IS_STABLE == 'true' }}
